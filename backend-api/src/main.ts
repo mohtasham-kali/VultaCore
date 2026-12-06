@@ -1,13 +1,41 @@
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
 import * as fs from 'fs';
+import * as express from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   try {
     const app = await NestFactory.create(AppModule, {
-      // Capture raw body buffer — required for Lemon Squeezy webhook HMAC verification
+      // Capture raw body buffer — required for Lemon Squeezy / Paddle webhook HMAC verification
       rawBody: true,
     });
+
+    // Harden underlying Express instance (disable fingerprint header, trust proxy IP, enforce payload limits)
+    const expressApp = app.getHttpAdapter().getInstance();
+    if (expressApp && typeof expressApp.disable === 'function') {
+      expressApp.disable('x-powered-by');
+      expressApp.set('trust proxy', true);
+    }
+
+    // Enforce bounded JSON/form body sizes to mitigate payload DoS
+    app.use(
+      express.json({
+        limit: '1mb',
+        verify: (req: any, _res, buf) => {
+          req.rawBody = buf;
+        },
+      }),
+    );
+    app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+    // Global input validation pipe
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        forbidUnknownValues: false,
+      }),
+    );
 
     // Enforce strict CORS with production origin whitelisting
     const allowedOrigins = [

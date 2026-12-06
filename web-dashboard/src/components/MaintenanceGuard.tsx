@@ -114,11 +114,11 @@ export function MaintenanceGuard() {
 
           <div className="space-y-3 pt-2">
             <Link
-              href="/auth"
+              href={user ? "/auth?switch=1" : "/auth"}
               className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-semibold py-3 rounded-xl transition-all text-sm shadow-lg shadow-purple-500/20"
             >
               <LogIn className="w-4 h-4" />
-              Sign In / Admin Login
+              {user ? "Sign In / Switch to Admin" : "Sign In / Admin Login"}
             </Link>
 
             <button

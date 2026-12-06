@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Request } from 'express';
 import { BillingService } from './billing.service';
+import { RateLimit, SkipRateLimit } from '../security/rate-limit.decorator';
 
 interface CheckoutDto {
   planName: string;
@@ -28,6 +29,7 @@ export class BillingController {
    * Body: { planName: "Standard" | "Premium", userId: "...", userEmail: "..." }
    */
   @Post('checkout')
+  @RateLimit(10, 60)
   async createCheckout(@Body() body: CheckoutDto) {
     const { planName, userId, userEmail } = body;
     if (!planName || !userId || !userEmail) {
@@ -60,6 +62,7 @@ export class BillingController {
    * app.useGlobalMiddleware with rawBody: true in NestFactory.create options).
    */
   @Post('webhook')
+  @SkipRateLimit()
   async handleWebhook(
     @Req() req: Request,
     @Headers('paddle-signature') signature: string,

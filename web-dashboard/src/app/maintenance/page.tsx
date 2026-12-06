@@ -43,6 +43,19 @@ export default function MaintenancePage() {
     }
   };
 
+  const handleSwitchAccount = async () => {
+    try {
+      setSigningOut(true);
+      await signOut();
+      window.location.href = "/auth";
+    } catch (err) {
+      console.error("Switch account error:", err);
+      window.location.href = "/auth";
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 relative overflow-hidden">
       {/* Background ambient glow */}
@@ -126,15 +139,26 @@ export default function MaintenancePage() {
 
         {/* Actions Section */}
         <div className="space-y-3 pt-2">
-          {/* Sign In button for unauthenticated users so admins can log back in */}
-          {!isLoading && !user && (
-            <Link
-              href="/auth"
-              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-semibold py-3 rounded-xl transition-all text-sm shadow-lg shadow-purple-500/20"
-            >
-              <LogIn className="w-4 h-4" />
-              Sign In / Admin Login
-            </Link>
+          {/* Always provide Sign In / Switch to Admin access for non-admin sessions */}
+          {!isAdmin && (
+            user ? (
+              <button
+                onClick={handleSwitchAccount}
+                disabled={signingOut}
+                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-semibold py-3 rounded-xl transition-all text-sm shadow-lg shadow-purple-500/20"
+              >
+                <LogIn className="w-4 h-4" />
+                {signingOut ? "Signing out..." : "Sign In / Switch to Admin"}
+              </button>
+            ) : (
+              <Link
+                href="/auth"
+                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-semibold py-3 rounded-xl transition-all text-sm shadow-lg shadow-purple-500/20"
+              >
+                <LogIn className="w-4 h-4" />
+                Sign In / Admin Login
+              </Link>
+            )
           )}
 
           <button

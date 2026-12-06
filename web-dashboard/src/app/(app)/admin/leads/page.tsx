@@ -45,6 +45,7 @@ export default function AdminLeadsPage() {
   };
 
   useEffect(() => {
+    if (!token) return;
     fetchLeads();
   }, [token]);
 

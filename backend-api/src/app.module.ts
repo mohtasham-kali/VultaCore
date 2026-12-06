@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { join } from 'path';
 import { ServeStaticModule } from '@nestjs/serve-static';
@@ -17,6 +18,10 @@ import { ChatModule } from './chat/chat.module';
 import { SettingsModule } from './settings/settings.module';
 import { BillingModule } from './billing/billing.module';
 import { EventsModule } from './events/events.module';
+import { SecurityModule } from './security/security.module';
+import { FirewallMiddleware } from './security/firewall.middleware';
+import { RateLimitGuard } from './security/rate-limit.guard';
+import { AuthFailureInterceptor } from './security/auth-failure.interceptor';
 
 import * as fs from 'fs';
 
@@ -57,8 +62,25 @@ const staticModuleOptions = fs.existsSync(join(process.cwd(), 'out'))
     SettingsModule,
     BillingModule,
     EventsModule,
+    SecurityModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: RateLimitGuard,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AuthFailureInterceptor,
+    },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(FirewallMiddleware)
+      .forRoutes({ path: '*path', method: RequestMethod.ALL });
+  }
+}

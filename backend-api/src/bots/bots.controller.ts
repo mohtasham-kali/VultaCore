@@ -2,6 +2,7 @@ import { Controller, Get, Post, Body, Param, Query, ForbiddenException } from '@
 import { BotsService } from './bots.service';
 import { PlanGuardService } from '../common/plan-guard.service';
 import { UsersService } from '../users/users.service';
+import { RateLimit } from '../security/rate-limit.decorator';
 
 @Controller('bots')
 export class BotsController {
@@ -17,6 +18,7 @@ export class BotsController {
   }
 
   @Post(':id/execute')
+  @RateLimit(30, 60)
   async execute(
     @Param('id') id: string,
     @Body('prompt') prompt: string,

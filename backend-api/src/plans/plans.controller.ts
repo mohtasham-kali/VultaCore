@@ -25,6 +25,7 @@ import {
 } from './dto/plans.dto';
 import { SupabaseAuthGuard } from '../common/guards/supabase-auth.guard';
 import { AdminGuard } from '../common/guards/admin.guard';
+import { RateLimit } from '../security/rate-limit.decorator';
 
 @Controller()
 export class PlansController {
@@ -51,6 +52,7 @@ export class PlansController {
   }
 
   @Post('enterprise/inquiry')
+  @RateLimit(5, 300)
   submitEnterpriseInquiry(@Body() dto: EnterpriseInquiryDto) {
     return this.enterpriseService.createInquiry(dto);
   }

@@ -10,6 +10,7 @@ const { spawn, execSync, execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
+const firewall = require('./security-firewall');
 
 const rootDir = __dirname;
 
@@ -110,17 +111,23 @@ function findFreePort() {
 }
 
 // ─── Built-in HTTP Proxy ────────────────────────────────────────────────────
-function proxyRequest(req, res, target) {
+function proxyRequest(req, res, target, bodyBuffer = null, extraRateHeaders = null) {
     const isSocket = typeof target === 'string' && (target.startsWith('/') || target.endsWith('.sock'));
+    const clientIp = firewall.getClientIp(req);
+    const forwardHeaders = {
+        ...req.headers,
+        'x-real-ip': req.headers['x-real-ip'] || clientIp,
+        'x-forwarded-for': req.headers['x-forwarded-for'] || clientIp,
+        'x-forwarded-host': req.headers.host || 'vultacore.techprogression.com',
+        'x-forwarded-proto': req.headers['x-forwarded-proto'] || 'https'
+    };
     const options = isSocket ? {
         socketPath: target,
         path: req.url,
         method: req.method,
         headers: {
-            ...req.headers,
+            ...forwardHeaders,
             host: req.headers.host || 'vultacore.techprogression.com',
-            'x-forwarded-host': req.headers.host || 'vultacore.techprogression.com',
-            'x-forwarded-proto': req.headers['x-forwarded-proto'] || 'https'
         }
     } : {
         hostname: '127.0.0.1',
@@ -128,15 +135,21 @@ function proxyRequest(req, res, target) {
         path: req.url,
         method: req.method,
         headers: {
-            ...req.headers,
+            ...forwardHeaders,
             host: `127.0.0.1:${target}`,
-            'x-forwarded-host': req.headers.host || 'vultacore.techprogression.com',
-            'x-forwarded-proto': req.headers['x-forwarded-proto'] || 'https'
         }
     };
 
+    if (extraRateHeaders) {
+        for (const [hk, hv] of Object.entries(extraRateHeaders)) {
+            try { res.setHeader(hk, hv); } catch (_) { }
+        }
+    }
+
     const proxyReq = http.request(options, (proxyRes) => {
-        res.writeHead(proxyRes.statusCode, proxyRes.headers);
+        const cleanHeaders = { ...proxyRes.headers };
+        delete cleanHeaders['x-powered-by'];
+        res.writeHead(proxyRes.statusCode, cleanHeaders);
         proxyRes.pipe(res, { end: true });
     });
 
@@ -162,7 +175,14 @@ function proxyRequest(req, res, target) {
         try { proxyReq.destroy(); } catch (_) { }
     });
 
-    req.pipe(proxyReq, { end: true });
+    if (bodyBuffer !== null) {
+        if (bodyBuffer.length > 0) {
+            proxyReq.write(bodyBuffer);
+        }
+        proxyReq.end();
+    } else {
+        req.pipe(proxyReq, { end: true });
+    }
 }
 
 function sendBooting(res) {
@@ -401,6 +421,18 @@ function tryServeStatic(req, res) {
 const server = http.createServer((req, res) => {
     const parsedUrl = new URL(req.url, 'http://localhost');
     const logsSecret = process.env.ADMIN_KEY || process.env.SERVER_LOGS_SECRET || '';
+    const isApiRoute = parsedUrl.pathname.startsWith('/api');
+
+    // Enforce hardened security response headers on every request
+    firewall.applySecurityHeaders(res, isApiRoute);
+
+    // Edge WAF & Rate Limit inspection (blocks scanners, probe paths, SQLi, XSS, brute-force IPs)
+    const wafHead = firewall.inspectRequestHead(req);
+    if (!wafHead.allowed) {
+        log(`🛡️ [WAF BLOCKED] ${wafHead.ip} ${req.method} ${parsedUrl.pathname} -> ${wafHead.statusCode}`);
+        res.writeHead(wafHead.statusCode, wafHead.headers || { 'Content-Type': 'application/json' });
+        return res.end(wafHead.body);
+    }
 
     // Diagnostic log endpoints — protected in production to prevent info disclosure
     if (parsedUrl.pathname === '/logs' || parsedUrl.pathname === '/_logs') {
@@ -597,46 +629,108 @@ const server = http.createServer((req, res) => {
 
     if (tryServeStatic(req, res)) return;
 
+    // Firewall stats endpoint (protected in production)
+    if (parsedUrl.pathname === '/api/firewall-stats') {
+        const providedKey = req.headers['x-admin-key'] || parsedUrl.searchParams.get('key');
+        if (logsSecret && providedKey !== logsSecret && process.env.NODE_ENV === 'production') {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ error: 'Access forbidden' }));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(firewall.getFirewallStats()));
+    }
+
     // Next.js Route Handlers in web-dashboard
-    const isDashboardApi = req.url.startsWith('/api/webhook') || req.url.startsWith('/api/markdown');
-    if (isDashboardApi) {
-        if (!DASH_READY || !DASH_TARGET) {
-            return sendBooting(res);
+    const isDashboardApi =
+        req.url.startsWith('/api/webhook') ||
+        req.url.startsWith('/api/markdown') ||
+        req.url.startsWith('/api/auth');
+
+    const dispatchProxy = (bodyBuffer = null) => {
+        if (isDashboardApi) {
+            if (!DASH_READY || !DASH_TARGET) {
+                return sendBooting(res);
+            }
+            return proxyRequest(req, res, DASH_TARGET, bodyBuffer, wafHead.rateHeaders);
         }
-        return proxyRequest(req, res, DASH_TARGET);
+
+        const isApi = req.url.startsWith('/api') || req.url.startsWith('/socket.io');
+
+        if (isApi) {
+            if (!BACK_READY || !BACK_TARGET) {
+                res.writeHead(503, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ error: 'Backend engine initializing... Please retry shortly.' }));
+            }
+            return proxyRequest(req, res, BACK_TARGET, bodyBuffer, wafHead.rateHeaders);
+        } else {
+            if (!DASH_READY || !DASH_TARGET) {
+                return sendBooting(res);
+            }
+            // Inject RFC 8288 Link header on the homepage for agent discovery
+            const isHomepage = parsedUrl.pathname === '/' && !parsedUrl.search;
+            if (isHomepage) {
+                const BASE = 'https://vultacore.techprogression.com';
+                const origWriteHead = res.writeHead.bind(res);
+                res.writeHead = function(statusCode, headers) {
+                    const merged = Object.assign({}, headers);
+                    merged['Link'] = [
+                        `<${BASE}/llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt"`,
+                        `<${BASE}/.well-known/mcp/server-card.json>; rel="mcp-server-card"`,
+                        `<${BASE}/api/markdown>; rel="alternate"; type="text/markdown"; title="Markdown"`,
+                        `<${BASE}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
+                    ].join(', ');
+                    merged['X-Content-Signal'] = 'search=yes, ai-train=no, ai-inference=yes';
+                    return origWriteHead(statusCode, merged);
+                };
+            }
+            return proxyRequest(req, res, DASH_TARGET, bodyBuffer, wafHead.rateHeaders);
+        }
+    };
+
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    const shouldInspectBody =
+        !wafHead.skipBodyInspection &&
+        (ct.includes('application/json') || ct.includes('application/x-www-form-urlencoded'));
+
+    if (!shouldInspectBody) {
+        return dispatchProxy(null);
     }
 
-    const isApi = req.url.startsWith('/api') || req.url.startsWith('/socket.io');
+    const MAX_BODY_BYTES = 1024 * 1024; // 1 MB limit for JSON/form payloads
+    const chunks = [];
+    let totalBytes = 0;
+    let aborted = false;
 
-    if (isApi) {
-        if (!BACK_READY || !BACK_TARGET) {
-            res.writeHead(503, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'Backend engine initializing... Please retry shortly.' }));
+    req.on('data', (chunk) => {
+        if (aborted) return;
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_BODY_BYTES) {
+            aborted = true;
+            req.destroy();
+            if (!res.headersSent) {
+                res.writeHead(413, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ statusCode: 413, error: 'Payload Too Large', message: 'Request body exceeds maximum allowed size.' }));
+            }
+            return;
         }
-        return proxyRequest(req, res, BACK_TARGET);
-    } else {
-        if (!DASH_READY || !DASH_TARGET) {
-            return sendBooting(res);
+        chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+        if (aborted) return;
+        const bodyBuf = Buffer.concat(chunks);
+        const bodyCheck = firewall.inspectBody(bodyBuf, ct, wafHead.ip, req.method, parsedUrl.pathname.toLowerCase(), wafHead.isAuthEndpoint);
+        if (!bodyCheck.allowed) {
+            log(`🛡️ [WAF BODY BLOCKED] ${wafHead.ip} ${req.method} ${parsedUrl.pathname} -> ${bodyCheck.message}`);
+            res.writeHead(bodyCheck.statusCode || 403, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({
+                statusCode: bodyCheck.statusCode || 403,
+                error: bodyCheck.statusCode === 400 ? 'Bad Request' : 'Forbidden',
+                message: bodyCheck.message,
+            }));
         }
-        // Inject RFC 8288 Link header on the homepage for agent discovery
-        const isHomepage = parsedUrl.pathname === '/' && !parsedUrl.search;
-        if (isHomepage) {
-            const BASE = 'https://vultacore.techprogression.com';
-            const origWriteHead = res.writeHead.bind(res);
-            res.writeHead = function(statusCode, headers) {
-                const merged = Object.assign({}, headers);
-                merged['Link'] = [
-                    `<${BASE}/llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt"`,
-                    `<${BASE}/.well-known/mcp/server-card.json>; rel="mcp-server-card"`,
-                    `<${BASE}/api/markdown>; rel="alternate"; type="text/markdown"; title="Markdown"`,
-                    `<${BASE}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
-                ].join(', ');
-                merged['X-Content-Signal'] = 'search=yes, ai-train=no, ai-inference=yes';
-                return origWriteHead(statusCode, merged);
-            };
-        }
-        return proxyRequest(req, res, DASH_TARGET);
-    }
+        return dispatchProxy(bodyBuf);
+    });
 });
 
 // ─── WebSocket Upgrade Tunneling ────────────────────────────────────────────

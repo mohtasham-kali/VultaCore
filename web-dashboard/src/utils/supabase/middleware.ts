@@ -1,7 +1,59 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import {
+  extractClientIp,
+  inspectEdgeRequest,
+  checkSlidingRateLimit,
+} from '@/lib/security'
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const search = request.nextUrl.search || '';
+  const ip = extractClientIp(request.headers);
+  const userAgent = request.headers.get('user-agent') || '';
+
+  // 1. Edge WAF check (blocks scanner bots, path probes, SQLi, XSS, traversal)
+  const waf = inspectEdgeRequest({ ip, pathname, search, userAgent });
+  if (!waf.allowed) {
+    return NextResponse.json(
+      {
+        statusCode: waf.status || 403,
+        error: 'Forbidden',
+        message: `Request blocked by VultaCore Firewall: ${waf.reason}`,
+      },
+      {
+        status: waf.status || 403,
+        headers: waf.retryAfter ? { 'Retry-After': String(waf.retryAfter) } : undefined,
+      }
+    );
+  }
+
+  // 2. Edge Rate Limiting (stricter on /api/auth and /auth POST)
+  const isAuthTarget =
+    pathname.startsWith('/api/auth') || (pathname.startsWith('/auth') && request.method === 'POST');
+  const limit = isAuthTarget ? 20 : pathname.startsWith('/api') ? 120 : 240;
+  const windowMs = isAuthTarget ? 5 * 60 * 1000 : 60 * 1000;
+  const rl = checkSlidingRateLimit(`edge:${isAuthTarget ? 'auth' : 'web'}:${ip}`, limit, windowMs);
+
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        statusCode: 429,
+        error: 'Too Many Requests',
+        message: `Too many requests. Please try again in ${rl.retryAfter} seconds.`,
+        retryAfter: rl.retryAfter,
+      },
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(rl.retryAfter),
+          'X-RateLimit-Limit': String(rl.limit),
+          'X-RateLimit-Remaining': '0',
+        },
+      }
+    );
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   })
@@ -43,7 +95,6 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const isAuthPage = request.nextUrl.pathname.startsWith('/auth');
   const isAdminPage = request.nextUrl.pathname.startsWith('/admin');
 
   // Enforce server-side route protection for admin panel
@@ -63,20 +114,16 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
+  // Apply edge security headers
+  supabaseResponse.headers.set('X-Content-Type-Options', 'nosniff');
+  supabaseResponse.headers.set('X-XSS-Protection', '1; mode=block');
+  supabaseResponse.headers.set('X-RateLimit-Limit', String(rl.limit));
+  supabaseResponse.headers.set('X-RateLimit-Remaining', String(rl.remaining));
+
   // Only emit debug headers in development environment
   if (process.env.NODE_ENV === 'development') {
     supabaseResponse.headers.set('X-Vultacore-User', user ? 'detected' : 'none');
   }
-
-  // IMPORTANT: You *must* return the supabaseResponse object as it is. If you're creating a new
-  // response object with NextResponse.next() make sure to:
-  // 1. Pass the request in it, like so:
-  //    const myNewResponse = NextResponse.next({ request })
-  // 2. Copy over the cookies, like so:
-  //    myNewResponse.cookies.setAll(supabaseResponse.cookies.getAll())
-  // 3. Change the myNewResponse object to fit your needs, but avoid changing the cookies!
-  // 4. Finally: return myNewResponse
-  // If this is not done, you may be causing the browser and server to go out of sync and terminate the user's session prematurelly.
 
   return supabaseResponse
 }

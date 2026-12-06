@@ -40,9 +40,14 @@ export default function AuthPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
 
-  // Redirect to home if user is already authenticated
+  // Redirect to home if user is already authenticated (unless explicitly switching accounts)
   useEffect(() => {
     if (!authLoading && user) {
+      const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+      if (params?.get("switch") === "1") {
+        supabase.auth.signOut().catch(() => {});
+        return;
+      }
       router.replace("/");
     }
   }, [user, authLoading, router]);
@@ -166,12 +171,38 @@ export default function AuthPage() {
     setError(null);
 
     try {
+      // On web/server, route credentials through our WAF + Brute-Force protected endpoints
+      if (!isTauri) {
+        const endpoint = isLogin ? "/api/auth/login" : "/api/auth/signup";
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim(), password }),
+        });
+
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(payload.error || payload.message || "Authentication failed.");
+        }
+
+        if (payload?.session?.access_token && payload?.session?.refresh_token) {
+          const { error: sessErr } = await supabase.auth.setSession({
+            access_token: payload.session.access_token,
+            refresh_token: payload.session.refresh_token,
+          });
+          if (sessErr) throw sessErr;
+        }
+        router.push("/");
+        return;
+      }
+
+      // Desktop Tauri static build fallback
       if (isLogin) {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
         router.push("/");
       } else {
-        const { error } = await supabase.auth.signUp({ email, password });
+        const { error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) throw error;
         router.push("/");
       }
