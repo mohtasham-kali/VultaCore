@@ -76,7 +76,7 @@ export default function WelcomePage() {
 
         <div className="flex items-center justify-center gap-2 text-xs text-slate-500 pt-4 border-t border-white/5">
           <ShieldCheck className="w-4 h-4 text-purple-400" />
-          <span>Billed securely via Paddle.com (Merchant of Record)</span>
+          <span>Billed securely via Safepay</span>
         </div>
       </div>
     </div>

@@ -642,7 +642,6 @@ const server = http.createServer((req, res) => {
 
     // Next.js Route Handlers in web-dashboard
     const isDashboardApi =
-        req.url.startsWith('/api/webhook') ||
         req.url.startsWith('/api/markdown') ||
         req.url.startsWith('/api/auth');
 

@@ -75,8 +75,8 @@ export class PlansService implements OnModuleInit {
           ALTER TABLE plan ADD COLUMN IF NOT EXISTS "inheritsPlanId" uuid;
           ALTER TABLE plan ADD COLUMN IF NOT EXISTS "inheritsPlanSlug" varchar;
           ALTER TABLE plan ADD COLUMN IF NOT EXISTS "planChangePolicy" varchar DEFAULT 'immediate';
-          ALTER TABLE plan ADD COLUMN IF NOT EXISTS "paddlePriceIdMonth" varchar;
-          ALTER TABLE plan ADD COLUMN IF NOT EXISTS "paddlePriceIdYear" varchar;
+          ALTER TABLE plan ADD COLUMN IF NOT EXISTS "safepayPlanIdMonth" varchar;
+          ALTER TABLE plan ADD COLUMN IF NOT EXISTS "safepayPlanIdYear" varchar;
           ALTER TABLE plan ADD COLUMN IF NOT EXISTS "createdAt" timestamp with time zone DEFAULT NOW();
           ALTER TABLE plan ADD COLUMN IF NOT EXISTS "updatedAt" timestamp with time zone DEFAULT NOW();
 
@@ -109,8 +109,8 @@ export class PlansService implements OnModuleInit {
             "customPrice" numeric(10,2),
             "isEnterpriseCustom" boolean DEFAULT false,
             "customFeatures" text,
-            "paddleSubscriptionId" varchar,
-            "paddleCustomerId" varchar,
+            "safepaySubscriptionId" varchar,
+            "safepayTrackerId" varchar,
             "createdAt" timestamp with time zone DEFAULT NOW(),
             "updatedAt" timestamp with time zone DEFAULT NOW()
           );
@@ -378,8 +378,8 @@ export class PlansService implements OnModuleInit {
       inheritsPlanId: dto.inheritsPlanId || null,
       inheritsPlanSlug: dto.inheritsPlanSlug || null,
       planChangePolicy: dto.planChangePolicy || 'immediate',
-      paddlePriceIdMonth: dto.paddlePriceIdMonth || null,
-      paddlePriceIdYear: dto.paddlePriceIdYear || null,
+      safepayPlanIdMonth: dto.safepayPlanIdMonth || null,
+      safepayPlanIdYear: dto.safepayPlanIdYear || null,
     });
 
     const savedPlan = await this.planRepo.save(plan);
@@ -433,8 +433,8 @@ export class PlansService implements OnModuleInit {
     if (dto.inheritsPlanId !== undefined) plan.inheritsPlanId = dto.inheritsPlanId || null;
     if (dto.inheritsPlanSlug !== undefined) plan.inheritsPlanSlug = dto.inheritsPlanSlug || null;
     if (dto.planChangePolicy !== undefined) plan.planChangePolicy = dto.planChangePolicy;
-    if (dto.paddlePriceIdMonth !== undefined) plan.paddlePriceIdMonth = dto.paddlePriceIdMonth;
-    if (dto.paddlePriceIdYear !== undefined) plan.paddlePriceIdYear = dto.paddlePriceIdYear;
+    if (dto.safepayPlanIdMonth !== undefined) plan.safepayPlanIdMonth = dto.safepayPlanIdMonth;
+    if (dto.safepayPlanIdYear !== undefined) plan.safepayPlanIdYear = dto.safepayPlanIdYear;
 
     plan.version += 1;
     await this.planRepo.save(plan);
@@ -492,8 +492,8 @@ export class PlansService implements OnModuleInit {
       inheritsPlanId: source.inheritsPlanId,
       inheritsPlanSlug: source.inheritsPlanSlug,
       planChangePolicy: source.planChangePolicy,
-      paddlePriceIdMonth: source.paddlePriceIdMonth,
-      paddlePriceIdYear: source.paddlePriceIdYear,
+      safepayPlanIdMonth: source.safepayPlanIdMonth,
+      safepayPlanIdYear: source.safepayPlanIdYear,
     });
 
     const savedPlan = await this.planRepo.save(plan);
@@ -565,7 +565,8 @@ export class PlansService implements OnModuleInit {
         badge: null,
         displayOrder: 0,
         inheritsPlanSlug: null,
-        paddlePriceIdMonth: 'pri_01m7zga17631vansgnv8844tqp',
+        safepayPlanIdMonth: null,
+        safepayPlanIdYear: null,
         features: [
           { key: 'community_forum', limit: null },
           { key: 'standard_support', limit: null },
@@ -590,8 +591,8 @@ export class PlansService implements OnModuleInit {
         badge: 'Most Popular',
         displayOrder: 1,
         inheritsPlanSlug: 'free',
-        paddlePriceIdMonth: 'pri_01m7r11zk5c3bma7a6k0y70g5n',
-        paddlePriceIdYear: 'pri_01m7zg022mbd9npg4k7d9462w4',
+        safepayPlanIdMonth: null,
+        safepayPlanIdYear: null,
         features: [
           { key: 'community_forum', limit: null },
           { key: 'priority_forum_support', limit: null },
@@ -620,8 +621,8 @@ export class PlansService implements OnModuleInit {
         badge: 'Advanced Security',
         displayOrder: 2,
         inheritsPlanSlug: 'standard',
-        paddlePriceIdMonth: 'pri_01m7r12e4rwbrt25331y3sm88p',
-        paddlePriceIdYear: 'pri_01m7zga0kvb5ycrvpa9mw8n1f1',
+        safepayPlanIdMonth: null,
+        safepayPlanIdYear: null,
         features: [
           { key: 'private_security_hub', limit: null },
           { key: 'advanced_threat_intel', limit: null },
@@ -653,8 +654,8 @@ export class PlansService implements OnModuleInit {
         badge: 'Enterprise Grade',
         displayOrder: 3,
         inheritsPlanSlug: 'premium',
-        paddlePriceIdMonth: 'pri_01m7zga1swv0y3tfj78g7bkqvj',
-        paddlePriceIdYear: 'pri_01m7zga22j5raphwqxbe31fgex',
+        safepayPlanIdMonth: null,
+        safepayPlanIdYear: null,
         features: [
           { key: 'sla_guarantees', limit: null },
           { key: 'dedicated_ai_instance', limit: null },
@@ -702,8 +703,8 @@ export class PlansService implements OnModuleInit {
           displayOrder: item.displayOrder,
           inheritsPlanSlug: item.inheritsPlanSlug,
           version: 1,
-          paddlePriceIdMonth: item.paddlePriceIdMonth,
-          paddlePriceIdYear: item.paddlePriceIdYear,
+          safepayPlanIdMonth: item.safepayPlanIdMonth,
+          safepayPlanIdYear: item.safepayPlanIdYear,
         });
         plan = await this.planRepo.save(newPlan);
       } else {
@@ -717,11 +718,11 @@ export class PlansService implements OnModuleInit {
         if (item.inheritsPlanSlug !== undefined && plan.inheritsPlanSlug !== item.inheritsPlanSlug) {
           plan.inheritsPlanSlug = item.inheritsPlanSlug;
         }
-        if (item.paddlePriceIdMonth && !plan.paddlePriceIdMonth) {
-          plan.paddlePriceIdMonth = item.paddlePriceIdMonth;
+        if (item.safepayPlanIdMonth && !plan.safepayPlanIdMonth) {
+          plan.safepayPlanIdMonth = item.safepayPlanIdMonth;
         }
-        if (item.paddlePriceIdYear && !plan.paddlePriceIdYear) {
-          plan.paddlePriceIdYear = item.paddlePriceIdYear;
+        if (item.safepayPlanIdYear && !plan.safepayPlanIdYear) {
+          plan.safepayPlanIdYear = item.safepayPlanIdYear;
         }
         await this.planRepo.save(plan);
       }

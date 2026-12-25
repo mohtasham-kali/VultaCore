@@ -72,9 +72,9 @@ export default function ContactPage() {
             <div className="flex items-start gap-3">
               <MapPin className="w-5 h-5 text-purple-400 mt-0.5 shrink-0" />
               <div>
-                <strong>Merchant of Record &amp; Payments:</strong>
-                <p className="text-slate-400">Paddle.com Inc. / Paddle Payments Ltd.</p>
-                <p className="text-slate-400">Buyer Portal: paddle.net</p>
+                <strong>Payment Gateway:</strong>
+                <p className="text-slate-400">Safepay (getsafepay.pk)</p>
+                <p className="text-slate-400">Billing Support: support@techprogression.com</p>
               </div>
             </div>
           </div>

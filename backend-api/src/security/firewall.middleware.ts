@@ -116,8 +116,8 @@ export class FirewallMiddleware implements NestMiddleware {
       }
     }
 
-    // 7. Inspect request body (skip raw HMAC webhooks like Paddle / billing webhook)
-    const isWebhook = cleanPath.includes('/billing/webhook') || cleanPath.includes('/webhook');
+    // 7. Inspect request body (skip raw HMAC webhooks like Safepay webhook)
+    const isWebhook = cleanPath.includes('/billing/safepay/webhook') || cleanPath.includes('/webhook');
     if (!isWebhook && req.body && typeof req.body === 'object') {
       const isCodeDiscussionEndpoint =
         cleanPath.startsWith('/api/forum') ||

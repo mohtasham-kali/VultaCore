@@ -74,8 +74,8 @@ interface Plan {
   inheritsPlanSlug?: string | null;
   inheritsPlanId?: string | null;
   planChangePolicy: string;
-  paddlePriceIdMonth?: string | null;
-  paddlePriceIdYear?: string | null;
+  safepayPlanIdMonth?: string | null;
+  safepayPlanIdYear?: string | null;
   planFeatures?: PlanFeatureItem[];
   subscribersCount?: number;
 }

@@ -12,7 +12,7 @@ VultaCore employs defense-in-depth principles across all platform layers:
 ### Application Security & Authentication
 * **Supabase JWT Verification**: The backend API validates bearer tokens against Supabase Auth (`/auth/v1/user`), preventing spoofed user identity.
 * **Role-Based Access Control (RBAC)**: All sensitive routes (`/api/users`, `/api/settings`, `/api/users/:id/plan`) enforce `AdminGuard`.
-* **Timing-Safe Cryptography**: Lemon Squeezy webhook HMAC validation uses `crypto.timingSafeEqual` to prevent side-channel timing attacks.
+* **Safepay Webhook Verification**: Safepay webhook signatures (`X-SFPY-SIGNATURE`) are verified with `crypto.timingSafeEqual` against raw request bodies (supporting HMAC-SHA512 and timestamped HMAC-SHA256 formats), with fail-closed secret enforcement, event ID idempotency, and replay-window validation.
 
 ### Database Security & Data Integrity
 * **Row Level Security (RLS)**: Enforced on all Supabase PostgreSQL tables.

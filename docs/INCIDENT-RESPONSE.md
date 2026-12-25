@@ -23,7 +23,7 @@ If an API key, Supabase service role secret, or database password is leaked:
 
 1. **Immediate Revocation**:
    - **Supabase**: Go to Supabase Dashboard > Project Settings > API > Rotate API Keys (`service_role` and `anon`).
-   - **Lemon Squeezy**: In Lemon Squeezy Dashboard > Developer > API Keys, immediately revoke the compromised key and generate a new one.
+   - **Safepay**: In Safepay Dashboard > Developers > API Keys & Endpoints, immediately revoke the compromised API key / secret key and rotate the webhook endpoint signing secret.
    - **Google Gemini / Groq**: Revoke API keys in Google Cloud Console and Groq Cloud Console.
 2. **Update Environment**:
    - Update Hostinger environment: `hbuilds/config/.env` on the server.

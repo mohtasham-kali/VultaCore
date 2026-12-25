@@ -39,7 +39,7 @@ export default function PrivacyPage() {
                 <strong>Usage and Telemetry:</strong> Log data, browser type, device information, API interaction counts, and IP address.
               </li>
               <li>
-                <strong>Billing Data:</strong> Payment processing is handled by our Merchant of Record, Paddle.com. We do not store sensitive credit card numbers on our servers.
+                <strong>Billing Data:</strong> Payment processing is handled by our payment gateway, Safepay. We do not store sensitive credit card numbers on our servers.
               </li>
             </ul>
           </section>
@@ -56,9 +56,9 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-xl font-bold text-white">4. Third-Party Processors &amp; Merchant of Record</h2>
+            <h2 className="text-xl font-bold text-white">4. Third-Party Processors &amp; Payment Gateway</h2>
             <p>
-              We partner with trusted third-party providers including Paddle.com (Merchant of Record and payment gateway) and cloud infrastructure providers. Paddle processes your transaction data in compliance with PCI-DSS and applicable data privacy regulations.
+              We partner with trusted third-party providers including Safepay (payment gateway) and cloud infrastructure providers. Safepay processes your transaction data in compliance with PCI-DSS and applicable data privacy regulations.
             </p>
           </section>
 

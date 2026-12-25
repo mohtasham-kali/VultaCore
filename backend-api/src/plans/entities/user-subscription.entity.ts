@@ -45,10 +45,10 @@ export class UserSubscription {
   customFeatures: string | null;
 
   @Column({ type: 'varchar', nullable: true })
-  paddleSubscriptionId: string | null;
+  safepaySubscriptionId: string | null;
 
   @Column({ type: 'varchar', nullable: true })
-  paddleCustomerId: string | null;
+  safepayTrackerId: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -117,8 +117,8 @@ export default function AdminUsersPage() {
       );
       setSuccessId(userId);
 
-      if (updated?.paddleSync?.message) {
-        setSyncStatus(`Updated to ${newRank}: ${updated.paddleSync.message}`);
+      if (updated?.billingSync?.message) {
+        setSyncStatus(`Updated to ${newRank}: ${updated.billingSync.message}`);
         setTimeout(() => setSyncStatus(null), 5000);
       }
 

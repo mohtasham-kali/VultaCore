@@ -50,7 +50,7 @@ export default function RefundPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-white">3. How to Request a Refund</h2>
             <p>
-              Because our order processing is conducted by our online reseller and Merchant of Record, <strong>Paddle.com</strong>, refunds may be requested either through:
+              Because our payments are processed via <strong>Safepay</strong>, refunds may be requested through:
             </p>
             <ul className="list-disc pl-6 space-y-2">
               <li>
@@ -58,18 +58,11 @@ export default function RefundPage() {
                 <a href="mailto:support@techprogression.com" className="text-purple-400 hover:underline">
                   support@techprogression.com
                 </a>{" "}
-                with your account email and Paddle order / transaction ID.
-              </li>
-              <li>
-                <strong>Paddle Buyer Support:</strong> Directly visit{" "}
-                <a href="https://paddle.net" target="_blank" rel="noopener noreferrer" className="text-purple-400 hover:underline">
-                  paddle.net
-                </a>{" "}
-                using the email address used at checkout.
+                with your account email and Safepay tracker / transaction reference ID.
               </li>
             </ul>
             <p>
-              Approved refunds are processed back to the original payment method (Credit Card, PayPal, Google Pay, Apple Pay) within 5–10 business days depending on your financial institution.
+              Approved refunds are processed back to the original payment method (Credit/Debit Card, Raast, mobile wallet, or bank transfer) within 5–10 business days depending on your financial institution.
             </p>
           </section>
 

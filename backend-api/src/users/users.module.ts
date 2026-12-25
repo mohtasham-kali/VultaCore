@@ -4,14 +4,14 @@ import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { User } from './entities/user.entity';
 import { PlanGuardService } from '../common/plan-guard.service';
-import { BillingModule } from '../billing/billing.module';
 import { PlansModule } from '../plans/plans.module';
+import { EventsModule } from '../events/events.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),
-    forwardRef(() => BillingModule),
     forwardRef(() => PlansModule),
+    EventsModule,
   ],
   providers: [UsersService, PlanGuardService],
   controllers: [UsersController],

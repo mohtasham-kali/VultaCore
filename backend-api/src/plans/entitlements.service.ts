@@ -207,6 +207,8 @@ export class EntitlementsService {
     const featureMap: UserEntitlementsResponse['features'] = {};
     let allowedModels: string[] = ['llama-3.1-8b-instant'];
 
+    const isSubscriptionAccessActive = ['active', 'trialing', 'past_due'].includes(sub.status);
+
     // 1. Enterprise Custom Subscription (Customer-Isolated Entitlements)
     if (sub.isEnterpriseCustom && sub.customFeatures) {
       try {
@@ -231,7 +233,7 @@ export class EntitlementsService {
           featureMap[feat.key] = {
             key: feat.key,
             name: feat.name,
-            enabled: isApproved && sub.status === 'active',
+            enabled: isApproved && isSubscriptionAccessActive,
             limit: customLimit,
             usedToday,
             remainingToday,
@@ -259,7 +261,7 @@ export class EntitlementsService {
 
       for (const feat of allFeatures) {
         const rf = resolvedMap.get(feat.key);
-        const enabled = Boolean(rf?.isEnabled && sub.status === 'active');
+        const enabled = Boolean(rf?.isEnabled && isSubscriptionAccessActive);
         const limit = rf ? rf.limitValue : feat.defaultLimit;
         const usedToday = usageMap.get(feat.key) || 0;
 

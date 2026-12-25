@@ -2,7 +2,10 @@ export interface Tier {
   name: 'Free' | 'Standard' | 'Premium' | 'Enterprise';
   description: string;
   features: string[];
-  priceId: { month: string; year: string };
+  monthlyPrice: number;
+  yearlyPrice: number;
+  currency: string;
+  isCustomPricing?: boolean;
   highlight?: boolean;
   badge?: string;
   gradient: string;
@@ -18,10 +21,9 @@ export const PricingTiers: Tier[] = [
       'Public Analytics & Leaderboards',
       'Standard Community Support',
     ],
-    priceId: {
-      month: 'pri_01m7zga17631vansgnv8844tqp', // live Free monthly
-      year: 'pri_01m7zga17631vansgnv8844tqp',  // live Free annual
-    },
+    monthlyPrice: 0,
+    yearlyPrice: 0,
+    currency: 'USD',
     highlight: false,
     gradient: 'from-slate-700 to-slate-800',
   },
@@ -34,12 +36,10 @@ export const PricingTiers: Tier[] = [
       'Personal Real-Time Analytics',
       'REST & WebSocket API Access',
       'Unlimited Daily Inquiries',
-      '7-day free trial included',
     ],
-    priceId: {
-      month: 'pri_01m7r11zk5c3bma7a6k0y70g5n', // live Standard monthly ($29)
-      year: 'pri_01m7zg022mbd9npg4k7d9462w4',  // live Standard annual ($348)
-    },
+    monthlyPrice: 29,
+    yearlyPrice: 348,
+    currency: 'USD',
     highlight: true,
     badge: 'Most Popular',
     gradient: 'from-purple-500 to-blue-500',
@@ -55,10 +55,9 @@ export const PricingTiers: Tier[] = [
       'Advanced Bot Automation Suite',
       'Priority Email & Slack Support',
     ],
-    priceId: {
-      month: 'pri_01m7r12e4rwbrt25331y3sm88p', // live Premium monthly ($99)
-      year: 'pri_01m7zga0kvb5ycrvpa9mw8n1f1',  // live Premium annual ($1188)
-    },
+    monthlyPrice: 99,
+    yearlyPrice: 1188,
+    currency: 'USD',
     highlight: false,
     gradient: 'from-amber-500 to-rose-500',
   },
@@ -72,12 +71,11 @@ export const PricingTiers: Tier[] = [
       'Dedicated Account Manager & 24/7 Phone Support',
       'Custom Vendor Security Audits',
     ],
-    priceId: {
-      month: 'pri_01m7zga1swv0y3tfj78g7bkqvj', // live Enterprise monthly
-      year: 'pri_01m7zga22j5raphwqxbe31fgex',  // live Enterprise annual
-    },
+    monthlyPrice: 99,
+    yearlyPrice: 1188,
+    currency: 'USD',
+    isCustomPricing: true,
     highlight: false,
     gradient: 'from-emerald-500 to-teal-500',
   },
 ];
-

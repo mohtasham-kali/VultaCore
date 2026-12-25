@@ -2,15 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, ShieldCheck, Zap, Sparkles, Loader2 } from "lucide-react";
-import { initializePaddle, type Paddle, type Environments } from "@paddle/paddle-js";
+import { Check, ShieldCheck, Zap, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { PricingTiers, type Tier } from "@/constants/pricing-tier";
-import { usePaddlePrices } from "@/hooks/usePaddlePrices";
 import { API_BASE_URL } from "@/lib/constants";
-import { getUserSubscription } from "@/utils/paddle/get-user-subscription";
-import { hasActiveSubscription } from "@/utils/paddle/access";
-import { createPortalSession } from "@/actions/portal";
 
 const PLAN_RANKS: Record<string, number> = {
   free: 0,
@@ -19,20 +14,76 @@ const PLAN_RANKS: Record<string, number> = {
   enterprise: 3,
 };
 
-interface PricingClientProps {
-  initialCountry?: string | null;
-  initialCustomerId?: string | null;
+function formatPrice(amount: number, currency = "USD") {
+  if (amount <= 0) return "$0";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: currency.toUpperCase(),
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency.toUpperCase()} ${amount}`;
+  }
 }
 
-export function PricingClient({ initialCountry, initialCustomerId }: PricingClientProps) {
+export function PricingClient() {
   const { user, session } = useAuth();
+  const [tiers, setTiers] = useState<Tier[]>(PricingTiers);
   const [currentPlan, setCurrentPlan] = useState<string>("Free");
   const [actionLoadingTier, setActionLoadingTier] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<"month" | "year">("month");
-  const [paddle, setPaddle] = useState<Paddle | undefined>();
-  const [paddleInitError, setPaddleInitError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Sync current plan from backend and mirrored Paddle subscription
+  // Load published plans dynamically from backend
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/plans/published`)
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch plans");
+        return res.json();
+      })
+      .then((data: any[]) => {
+        if (!Array.isArray(data) || data.length === 0) return;
+        const mapped: Tier[] = data.map((p) => {
+          let featureList: string[] = [];
+          if (Array.isArray(p.planFeatures)) {
+            featureList = p.planFeatures
+              .filter((pf: any) => pf.isEnabled && pf.feature)
+              .map((pf: any) =>
+                pf.limitValue ? `${pf.feature.name} (${pf.limitValue}/day)` : pf.feature.name,
+              );
+          } else if (Array.isArray(p.features)) {
+            featureList = p.features;
+          }
+
+          const lower = String(p.name || "").toLowerCase();
+          let gradient = "from-slate-700 to-slate-800";
+          if (lower.includes("standard")) gradient = "from-purple-500 to-blue-500";
+          if (lower.includes("premium")) gradient = "from-amber-500 to-rose-500";
+          if (lower.includes("enterprise")) gradient = "from-emerald-500 to-teal-500";
+
+          const monthlyPrice = Number(p.monthlyPrice ?? p.price ?? 0);
+          return {
+            name: p.name,
+            description: p.description || "",
+            features: featureList,
+            monthlyPrice,
+            yearlyPrice: Number(p.yearlyPrice ?? monthlyPrice * 12),
+            currency: p.currency || "USD",
+            isCustomPricing: Boolean(p.isCustomPricing),
+            highlight: Boolean(p.isRecommended),
+            badge: p.badge || (p.isRecommended ? "Most Popular" : undefined),
+            gradient,
+          };
+        });
+        setTiers(mapped);
+      })
+      .catch(() => {
+        // Fallback to static PricingTiers
+      });
+  }, []);
+
+  // Sync current plan from backend
   useEffect(() => {
     if (!user?.id) {
       setCurrentPlan("Free");
@@ -50,78 +101,10 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
         if (u?.rank) setCurrentPlan(u.rank);
       })
       .catch(() => {});
-
-    getUserSubscription()
-      .then((sub) => {
-        if (sub && hasActiveSubscription(sub)) {
-          const planMap: Record<string, string> = {
-            // Live Prices
-            "pri_01m7r11zk5c3bma7a6k0y70g5n": "Standard",
-            "pri_01m7zg022mbd9npg4k7d9462w4": "Standard",
-            "pri_01m7r12e4rwbrt25331y3sm88p": "Premium",
-            "pri_01m7zga0kvb5ycrvpa9mw8n1f1": "Premium",
-            "pri_01m7zga1swv0y3tfj78g7bkqvj": "Enterprise",
-            "pri_01m7zga22j5raphwqxbe31fgex": "Enterprise",
-            "pri_01m7zga17631vansgnv8844tqp": "Free",
-            // Sandbox Prices fallback
-            "pri_01m7r41d01n8xa18z8kzwhchv1": "Standard",
-            "pri_01m7r41d7yphdthpr9jhkw3b00": "Standard",
-            "pri_01m7r41dwfzw108seb2ptyvzrh": "Premium",
-            "pri_01m7r41e4p5a3w63m65b6ewd05": "Premium",
-            "pri_01m7r41epjb34524nsn3nebdym": "Enterprise",
-            "pri_01m7r6d5fzz6397fsw4c5a3xx4": "Free",
-          };
-          const resolved = planMap[sub.price_id];
-          if (resolved) {
-            setCurrentPlan(resolved);
-          }
-        }
-      })
-      .catch(() => {});
   }, [user, session]);
 
-  // Validate environment variables strictly without silent defaults
-  const paddleEnv = process.env.NEXT_PUBLIC_PADDLE_ENV;
-  const paddleToken = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
-
-  useEffect(() => {
-    if (!paddleEnv) {
-      const err = "NEXT_PUBLIC_PADDLE_ENV is not configured. Must be set to 'sandbox' or 'production'.";
-      console.error(err);
-      setPaddleInitError(err);
-      return;
-    }
-
-    if (!paddleToken) {
-      const err = "NEXT_PUBLIC_PADDLE_CLIENT_TOKEN is not configured. Must be set to a client-side token.";
-      console.error(err);
-      setPaddleInitError(err);
-      return;
-    }
-    initializePaddle({
-      token: paddleToken,
-      environment: paddleEnv as Environments,
-      ...(initialCustomerId && initialCustomerId.startsWith("ctm_")
-        ? { pwCustomer: { id: initialCustomerId } }
-        : {}),
-    })
-      .then((p) => {
-        if (p) {
-          setPaddle(p);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to initialize Paddle.js:", err);
-        setPaddleInitError("Failed to initialize payment system. Please refresh or try again later.");
-      });
-  }, [paddleEnv, paddleToken]);
-
-  const { prices, loading: pricesLoading, error: pricesError } = usePaddlePrices(
-    paddle,
-    initialCountry
-  );
-
   const handleSubscribe = async (tier: Tier) => {
+    setErrorMessage(null);
     const planKey = tier.name.toLowerCase();
     const currentKey = currentPlan.toLowerCase();
     const planRank = PLAN_RANKS[planKey] ?? 0;
@@ -129,65 +112,60 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
 
     if (user?.id && planKey === currentKey) return;
 
-    if (tier.name === "Enterprise") {
+    if (tier.isCustomPricing || planKey === "enterprise") {
       const subject = encodeURIComponent("Enterprise Plan Inquiry - VultaCore");
       const body = encodeURIComponent(
-        `Hi TechProgression Sales Team,\n\nI would like to inquire about the VultaCore Enterprise Plan.\n\nMy Account Details:\n- Email: ${user?.email ?? "N/A"}\n- Username: ${user?.user_metadata?.username ?? user?.email?.split("@")[0] ?? "N/A"}\n- User ID: ${user?.id ?? "N/A"}\n\nPlease contact me to discuss custom pricing and onboarding.\n\nThank you!`
+        `Hi TechProgression Sales Team,\n\nI would like to inquire about the VultaCore Enterprise Plan.\n\nMy Account Details:\n- Email: ${user?.email ?? "N/A"}\n- Username: ${user?.user_metadata?.username ?? user?.email?.split("@")[0] ?? "N/A"}\n- User ID: ${user?.id ?? "N/A"}\n\nPlease contact me to discuss custom pricing and onboarding.\n\nThank you!`,
       );
       window.open(`mailto:sales@techprogression.com?subject=${subject}&body=${body}`, "_blank");
       return;
     }
 
-    // Downgrade flow (e.g. to Free or to a lower paid tier)
-    if (user?.id && planRank < currentRank) {
-      try {
-        setActionLoadingTier(tier.name);
-        const result = await createPortalSession();
-        if ("error" in result) {
-          throw new Error(result.error);
-        }
-        window.location.href = result.url;
-        return;
-      } catch (err: any) {
-        console.error("Portal Error:", err);
-        setPaddleInitError(err.message || "Failed to open subscription management portal.");
-        setActionLoadingTier(null);
-        return;
-      }
-    }
-
-    if (tier.name === "Free") {
-      window.location.href = user ? "/dashboard" : "/auth";
-      return;
-    }
-
-    if (!user) {
+    if (planKey === "free" && !user) {
       window.location.href = "/auth";
       return;
     }
 
-    if (!paddle) {
-      console.error("Paddle is not initialized yet.");
+    if (!user?.id || !user?.email) {
+      window.location.href = "/auth";
       return;
     }
 
-    const priceId = tier.priceId[frequency];
-    const successUrl = `${window.location.origin}/subscription?upgraded=true`;
+    // Downgrades are managed via /subscription or billing support
+    if (planRank < currentRank) {
+      window.location.href = "/subscription";
+      return;
+    }
 
-    paddle.Checkout.open({
-      items: [{ priceId, quantity: 1 }],
-      settings: {
-        displayMode: "overlay",
-        variant: "one-page",
-        successUrl,
-      },
-      ...(user?.email ? { customer: { email: user.email } } : {}),
-      customData: {
-        userId: user?.id ?? "",
-        user_id: user?.id ?? "",
-        plan_name: tier.name,
-      },
-    });
+    try {
+      setActionLoadingTier(tier.name);
+      const res = await fetch(`${API_BASE_URL}/billing/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planName: tier.name,
+          userId: user.id,
+          userEmail: user.email,
+          billingCycle: frequency,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to create Safepay checkout session.");
+      }
+
+      const data = await res.json();
+      if (!data?.checkoutUrl) {
+        throw new Error("Safepay did not return a checkout URL.");
+      }
+
+      window.location.href = data.checkoutUrl;
+    } catch (err: any) {
+      console.error("Safepay checkout error:", err);
+      setErrorMessage(err?.message || "Failed to initiate Safepay checkout.");
+      setActionLoadingTier(null);
+    }
   };
 
   return (
@@ -205,8 +183,8 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
           Teams
         </h1>
         <p className="text-slate-400 text-lg">
-          Choose the plan that fits your development and security workflows. All plans include automated
-          Paddle-backed localized billing with a 14-day guarantee.
+          Choose the plan that fits your development and security workflows. All paid plans are billed
+          securely via <strong className="text-white">Safepay</strong> with a 14-day refund guarantee.
         </p>
 
         {/* Billing Frequency Toggle */}
@@ -241,25 +219,16 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
         </div>
       </div>
 
-      {/* Global Error Banners if env or price retrieval failed */}
-      {paddleInitError && (
+      {/* Error Banner */}
+      {errorMessage && (
         <div className="max-w-2xl mx-auto mb-8 p-4 bg-red-500/10 border border-red-500/30 rounded-2xl text-center">
-          <p className="text-red-400 font-semibold text-sm">⚠️ {paddleInitError}</p>
-        </div>
-      )}
-
-      {pricesError && (
-        <div className="max-w-2xl mx-auto mb-8 p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-center">
-          <p className="text-amber-400 font-semibold text-sm">⚠️ {pricesError}</p>
+          <p className="text-red-400 font-semibold text-sm">⚠️ {errorMessage}</p>
         </div>
       )}
 
       {/* Pricing Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
-        {PricingTiers.map((tier) => {
-          const currentPriceId = tier.priceId[frequency];
-          const formattedPrice = prices[currentPriceId];
-
+        {tiers.map((tier) => {
           const planKey = tier.name.toLowerCase();
           const currentKey = currentPlan.toLowerCase();
           const planRank = PLAN_RANKS[planKey] ?? 0;
@@ -267,21 +236,25 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
 
           const isCurrentPlan = Boolean(user?.id && planKey === currentKey);
           const isDowngrade = Boolean(user?.id && !isCurrentPlan && planRank < currentRank);
-          const isUpgrade = Boolean(user?.id && !isCurrentPlan && planRank > currentRank && tier.name !== "Enterprise");
+          const isUpgrade = Boolean(
+            user?.id && !isCurrentPlan && planRank > currentRank && !tier.isCustomPricing && planKey !== "enterprise",
+          );
           const isActionLoading = actionLoadingTier === tier.name;
 
           let buttonText = `Subscribe to ${tier.name}`;
           if (isCurrentPlan) {
             buttonText = "Current Plan";
-          } else if (tier.name === "Enterprise") {
+          } else if (tier.isCustomPricing || planKey === "enterprise") {
             buttonText = "Contact Sales";
           } else if (isDowngrade) {
-            buttonText = `Downgrade to ${tier.name}`;
+            buttonText = `Manage / Downgrade`;
           } else if (isUpgrade) {
             buttonText = `Upgrade to ${tier.name}`;
-          } else if (tier.name === "Free") {
+          } else if (planKey === "free") {
             buttonText = user?.id ? "Current Plan" : "Get Started Free";
           }
+
+          const displayAmount = frequency === "year" ? tier.yearlyPrice : tier.monthlyPrice;
 
           return (
             <div
@@ -312,19 +285,17 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
                 <p className="text-slate-400 text-sm min-h-[40px]">{tier.description}</p>
               </div>
 
-              {/* Price Display — strictly Paddle's formattedTotals */}
+              {/* Price Display */}
               <div className="mb-6">
                 <div className="flex items-baseline gap-1">
-                  {tier.name === "Free" ? (
-                    <span className="text-4xl font-extrabold text-white tracking-tight">$0</span>
-                  ) : pricesLoading || !formattedPrice ? (
-                    <span className="text-3xl font-extrabold text-slate-500 animate-pulse">...</span>
+                  {tier.isCustomPricing || planKey === "enterprise" ? (
+                    <span className="text-4xl font-extrabold text-white tracking-tight">Custom</span>
                   ) : (
                     <span className="text-4xl font-extrabold text-white tracking-tight">
-                      {formattedPrice}
+                      {formatPrice(displayAmount, tier.currency)}
                     </span>
                   )}
-                  {tier.name !== "Free" && (
+                  {!tier.isCustomPricing && planKey !== "enterprise" && planKey !== "free" && (
                     <span className="text-slate-400 text-sm ml-1.5">
                       / {frequency === "month" ? "month" : "year"}
                     </span>
@@ -346,7 +317,7 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
               <button
                 type="button"
                 onClick={() => handleSubscribe(tier)}
-                disabled={isCurrentPlan || isActionLoading || (!paddle && pricesLoading && tier.name !== "Enterprise" && tier.name !== "Free")}
+                disabled={isCurrentPlan || isActionLoading}
                 className={`w-full py-3.5 px-4 rounded-xl font-semibold text-center text-sm transition-all duration-200 flex items-center justify-center gap-2 ${
                   isCurrentPlan
                     ? "bg-white/5 text-slate-400 cursor-not-allowed border border-white/5"
@@ -360,16 +331,11 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
                 {isActionLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-purple-400" />
-                    <span>Processing...</span>
-                  </>
-                ) : !paddle && pricesLoading && tier.name !== "Enterprise" && tier.name !== "Free" ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-purple-400" />
-                    <span>Loading...</span>
+                    <span>Redirecting to Safepay...</span>
                   </>
                 ) : isCurrentPlan ? (
                   <span>Current Plan</span>
-                ) : tier.name === "Enterprise" ? (
+                ) : tier.isCustomPricing || planKey === "enterprise" ? (
                   <span>Contact Sales</span>
                 ) : (
                   <>
@@ -383,16 +349,16 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
         })}
       </div>
 
-      {/* Security & Merchant of Record Note */}
+      {/* Security & Payment Gateway Note */}
       <div className="p-8 rounded-2xl bg-white/5 border border-white/10 text-center max-w-3xl mx-auto space-y-4">
         <div className="flex justify-center items-center gap-2 text-purple-400">
           <ShieldCheck className="w-6 h-6" />
-          <span className="font-semibold text-white">Merchant of Record &amp; Secure Checkout</span>
+          <span className="font-semibold text-white">Secured by Safepay Checkout</span>
         </div>
         <p className="text-slate-400 text-sm leading-relaxed">
-          All transactions and payments are securely handled by our online reseller and Merchant of Record,{" "}
-          <strong className="text-white">Paddle.com</strong>. We support Credit/Debit Cards, PayPal, Apple
-          Pay, and Google Pay with full 256-bit SSL encryption.
+          All payments are processed securely by <strong className="text-white">Safepay</strong>.
+          We support Visa/Mastercard, Raast, mobile wallets, and bank transfers with full TLS encryption
+          and webhook-verified entitlement provisioning.
         </p>
         <div className="flex justify-center gap-6 text-xs text-slate-500">
           <Link href="/terms" className="hover:text-purple-400 underline">
@@ -409,4 +375,3 @@ export function PricingClient({ initialCountry, initialCustomerId }: PricingClie
     </div>
   );
 }
-

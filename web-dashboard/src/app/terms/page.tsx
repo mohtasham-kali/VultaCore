@@ -48,9 +48,9 @@ export default function TermsPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-xl font-bold text-white">4. Subscriptions, Billing & Merchant of Record</h2>
+            <h2 className="text-xl font-bold text-white">4. Subscriptions &amp; Billing</h2>
             <p>
-              Our order process is conducted by our online reseller and Merchant of Record, Paddle.com (Paddle). Paddle handles customer service inquiries, taxes, and returns. When placing an order, you agree to Paddle&apos;s checkout terms and conditions.
+              Payments on VultaCore are processed securely through Safepay (getsafepay.pk). When completing a checkout, you agree to Safepay&apos;s applicable payment processing terms and conditions.
             </p>
             <p>
               Paid plans are billed on a recurring monthly or annual basis unless cancelled prior to the end of the current billing cycle. Pricing details are published on our{" "}

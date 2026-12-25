@@ -2,17 +2,12 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { Check, Loader2, Sparkles, Zap, ExternalLink, ShieldCheck } from "lucide-react";
-import { ManageSubscriptionButton } from "@/components/manage-subscription-button";
 import { EnterpriseContactModal } from "@/components/subscription/EnterpriseContactModal";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { io, Socket } from "socket.io-client";
 import { useSearchParams } from "next/navigation";
-import { initializePaddle, type Paddle, type Environments } from "@paddle/paddle-js";
 import { API_BASE_URL, SOCKET_URL } from "@/lib/constants";
-import { getUserSubscription } from "@/utils/paddle/get-user-subscription";
-import { hasActiveSubscription } from "@/utils/paddle/access";
-import { createPortalSession } from "@/actions/portal";
 
 const PLAN_RANKS: Record<string, number> = {
   free: 0,
@@ -126,9 +121,9 @@ const FALLBACK_PLANS: DynamicPlan[] = [
 
 const PAYMENT_METHODS = [
   { name: "Visa / Mastercard", icon: "💳" },
-  { name: "PayPal", icon: "🅿️" },
-  { name: "Google Pay", icon: "G" },
-  { name: "Apple Pay", icon: "🍎" },
+  { name: "Raast / Bank", icon: "🏦" },
+  { name: "JazzCash / EasyPaisa", icon: "📱" },
+  { name: "Safepay Hosted", icon: "🔒" },
 ];
 
 function SubscriptionPageClient() {
@@ -142,43 +137,16 @@ function SubscriptionPageClient() {
   const [justUpgraded, setJustUpgraded] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState(false);
-  const [paddle, setPaddle] = useState<Paddle | undefined>();
 
-  // Detect return from Paddle checkout
+  // Detect return from Safepay checkout
   useEffect(() => {
     if (searchParams.get("upgraded") === "true") {
       setJustUpgraded(true);
       setTimeout(() => setJustUpgraded(false), 5000);
+    } else if (searchParams.get("canceled") === "true") {
+      setCheckoutError("Checkout was canceled. You have not been charged.");
+      setTimeout(() => setCheckoutError(null), 5000);
     }
-  }, [searchParams]);
-
-  // Initialize Paddle.js and handle _ptxn parameter
-  useEffect(() => {
-    const paddleEnv = process.env.NEXT_PUBLIC_PADDLE_ENV;
-    const paddleToken = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
-    if (!paddleEnv || !paddleToken) return;
-
-    initializePaddle({
-      token: paddleToken,
-      environment: paddleEnv as Environments,
-    })
-      .then((p) => {
-        if (p) {
-          setPaddle(p);
-          const ptxn = searchParams.get("_ptxn");
-          if (ptxn) {
-            p.Checkout.open({
-              transactionId: ptxn,
-              settings: {
-                displayMode: "overlay",
-                theme: "dark",
-                successUrl: `${window.location.origin}/subscription?upgraded=true`,
-              },
-            });
-          }
-        }
-      })
-      .catch((err) => console.error("Paddle init error on subscription page:", err));
   }, [searchParams]);
 
   // Fetch published plans dynamically from database
@@ -272,26 +240,6 @@ function SubscriptionPageClient() {
         if (u?.rank) setCurrentPlan(u.rank);
       })
       .catch(() => {});
-
-    getUserSubscription()
-      .then((sub) => {
-        if (sub && hasActiveSubscription(sub)) {
-          const planMap: Record<string, string> = {
-            "pri_01m7r11zk5c3bma7a6k0y70g5n": "Standard",
-            "pri_01m7zg022mbd9npg4k7d9462w4": "Standard",
-            "pri_01m7r12e4rwbrt25331y3sm88p": "Premium",
-            "pri_01m7zga0kvb5ycrvpa9mw8n1f1": "Premium",
-            "pri_01m7zga1swv0y3tfj78g7bkqvj": "Enterprise",
-            "pri_01m7zga22j5raphwqxbe31fgex": "Enterprise",
-            "pri_01m7zga17631vansgnv8844tqp": "Free",
-          };
-          const resolved = planMap[sub.price_id];
-          if (resolved) {
-            setCurrentPlan(resolved);
-          }
-        }
-      })
-      .catch(() => {});
   }, [user, session]);
 
   const handleAction = async (plan: DynamicPlan) => {
@@ -312,27 +260,20 @@ function SubscriptionPageClient() {
     const planRank = PLAN_RANKS[planKey] ?? 0;
     const currentRank = PLAN_RANKS[currentKey] ?? 0;
 
-    // Downgrade to lower tier -> open customer portal
+    // Downgrade to lower tier -> direct to support email for Safepay billing adjustment
     if (planRank < currentRank) {
-      try {
-        setUpgradingPlan(plan.id);
-        const result = await createPortalSession();
-        if ("error" in result) {
-          throw new Error(result.error);
-        }
-        window.location.href = result.url;
-        return;
-      } catch (err: any) {
-        console.error("Portal Error:", err);
-        setCheckoutError(err.message || "Failed to open subscription management portal.");
-        setUpgradingPlan(null);
-        return;
-      }
+      const subject = encodeURIComponent(`Plan Change Request (${currentPlan} → ${plan.name}) - VultaCore`);
+      const body = encodeURIComponent(
+        `Hi VultaCore Support,\n\nI would like to change my subscription plan from ${currentPlan} to ${plan.name}.\n\nAccount Email: ${user.email}\nUser ID: ${user.id}\n\nThank you.`,
+      );
+      window.location.href = `mailto:support@techprogression.com?subject=${subject}&body=${body}`;
+      return;
     }
 
-    // Upgrade to higher tier
+    // Upgrade to higher tier via Safepay checkout
     try {
       setUpgradingPlan(plan.id);
+      setCheckoutError(null);
 
       const res = await fetch(`${API_BASE_URL}/billing/checkout`, {
         method: "POST",
@@ -341,34 +282,23 @@ function SubscriptionPageClient() {
           planName: plan.name,
           userId: user.id,
           userEmail: user.email,
+          billingCycle,
         }),
       });
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || err.error || "Failed to create checkout session.");
+        throw new Error(err.message || err.error || "Failed to create Safepay checkout session.");
       }
 
       const { checkoutUrl } = await res.json();
-      const ptxnMatch = checkoutUrl ? checkoutUrl.match(/[?&]_ptxn=([a-zA-Z0-9_]+)/) : null;
-      const ptxn = ptxnMatch ? ptxnMatch[1] : null;
-
-      if (paddle && ptxn) {
-        paddle.Checkout.open({
-          transactionId: ptxn,
-          settings: {
-            displayMode: "overlay",
-            theme: "dark",
-            successUrl: `${window.location.origin}/subscription?upgraded=true`,
-          },
-        });
-        setUpgradingPlan(null);
-        return;
+      if (!checkoutUrl) {
+        throw new Error("Safepay did not return a checkout URL.");
       }
 
       window.location.href = checkoutUrl;
     } catch (err: unknown) {
-      console.error("Checkout Error:", err);
+      console.error("Safepay Checkout Error:", err);
       setCheckoutError(`Checkout failed: ${(err as Error).message}`);
       setUpgradingPlan(null);
     }
@@ -620,19 +550,25 @@ function SubscriptionPageClient() {
         })}
       </div>
 
-      {/* Customer Portal Management for active subscribers */}
+      {/* Billing Support */}
       <div className="mt-16 text-center">
-        <ManageSubscriptionButton />
+        <a
+          href={`mailto:support@techprogression.com?subject=${encodeURIComponent("Manage VultaCore Subscription")}`}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 hover:border-white/20 text-slate-300 hover:text-white text-sm font-medium transition-all duration-200"
+        >
+          <ExternalLink className="w-4 h-4 opacity-60" />
+          Manage or Cancel Subscription
+        </a>
       </div>
 
-      {/* Security & Merchant of Record Note */}
+      {/* Security & Payment Gateway Note */}
       <div className="mt-12 p-8 rounded-3xl bg-slate-900/40 border border-white/5 text-center max-w-3xl mx-auto space-y-4">
         <div className="flex justify-center items-center gap-2 text-purple-400">
           <ShieldCheck className="w-6 h-6" />
-          <span className="font-semibold text-white">Paddle Merchant of Record &amp; Dynamic Gating</span>
+          <span className="font-semibold text-white">Safepay Checkout &amp; Dynamic Gating</span>
         </div>
         <p className="text-slate-400 text-sm leading-relaxed">
-          All transactions are processed through Paddle with automated tax compliance, 256-bit SSL encryption, and instant entitlement provisioning.
+          All transactions are processed securely through Safepay with TLS encryption, HMAC-verified webhooks, and instant entitlement provisioning.
         </p>
       </div>
     </div>

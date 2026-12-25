@@ -1,16 +1,15 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
-import { BillingService } from '../billing/billing.service';
+import { EventsGateway } from '../events/events.gateway';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private usersRepository: Repository<User>,
-    @Inject(forwardRef(() => BillingService))
-    private billingService: BillingService,
+    private eventsGateway: EventsGateway,
   ) {}
 
   async findOne(id: string): Promise<User | null> {
@@ -71,7 +70,11 @@ export class UsersService {
     return this.usersRepository.save(user);
   }
 
-  async updatePlan(userId: string, planName: string, syncPaddle: boolean = true): Promise<User & { paddleSync?: any }> {
+  async updatePlan(
+    userId: string,
+    planName: string,
+    emitEvent: boolean = true,
+  ): Promise<User & { billingSync?: { success: boolean; provider: string; message: string } }> {
     let user = await this.usersRepository.findOneBy({ id: userId });
     
     if (!user) {
@@ -124,15 +127,20 @@ export class UsersService {
       console.warn('Failed to sync user_subscription in updatePlan:', subErr);
     }
 
-    let paddleSyncResult: any = undefined;
-    if (syncPaddle && this.billingService) {
+    let billingSync: { success: boolean; provider: string; message: string } | undefined;
+    if (emitEvent) {
       try {
-        paddleSyncResult = await this.billingService.syncUserPlanToPaddle(savedUser, planName);
+        this.eventsGateway.emitSubscriptionUpdated(savedUser.id, planName, 'active');
+        billingSync = {
+          success: true,
+          provider: 'safepay',
+          message: `Synced ${planName} tier and notified active sessions.`,
+        };
       } catch (err: any) {
-        console.error('Paddle sync error in updatePlan:', err?.message || err);
+        console.error('Event emit error in updatePlan:', err?.message || err);
       }
     }
 
-    return Object.assign(savedUser, { paddleSync: paddleSyncResult });
+    return Object.assign(savedUser, { billingSync });
   }
 }

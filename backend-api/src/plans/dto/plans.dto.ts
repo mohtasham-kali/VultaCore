@@ -24,8 +24,8 @@ export class CreatePlanDto {
   inheritsPlanId?: string;
   inheritsPlanSlug?: string;
   planChangePolicy?: string; // 'immediate' | 'renewal' | 'new_subscribers'
-  paddlePriceIdMonth?: string;
-  paddlePriceIdYear?: string;
+  safepayPlanIdMonth?: string;
+  safepayPlanIdYear?: string;
   features?: PlanFeatureAssignmentDto[];
 }
 
@@ -48,8 +48,8 @@ export class UpdatePlanDto {
   inheritsPlanId?: string;
   inheritsPlanSlug?: string;
   planChangePolicy?: string;
-  paddlePriceIdMonth?: string;
-  paddlePriceIdYear?: string;
+  safepayPlanIdMonth?: string;
+  safepayPlanIdYear?: string;
   features?: PlanFeatureAssignmentDto[];
 }
 

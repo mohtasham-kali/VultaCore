@@ -46,10 +46,13 @@ export class EventsGateway
     this.logger.log(`Client ${client.id} joined room user:${userId}`);
   }
 
-  emitSubscriptionUpdated(userId: string, newPlan: string) {
-    this.server.to(`user:${userId}`).emit('subscriptionUpdated', {
+  emitSubscriptionUpdated(userId: string, newPlan: string, status?: string) {
+    this.server?.to(`user:${userId}`).emit('subscriptionUpdated', {
       newRank: newPlan,
+      ...(status ? { status } : {}),
     });
-    this.logger.log(`📡 Emitted subscriptionUpdated to user:${userId} → ${newPlan}`);
+    this.logger.log(
+      `📡 Emitted subscriptionUpdated to user:${userId} → ${newPlan}${status ? ` (${status})` : ''}`,
+    );
   }
 }

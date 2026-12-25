@@ -7,7 +7,7 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   try {
     const app = await NestFactory.create(AppModule, {
-      // Capture raw body buffer — required for Lemon Squeezy / Paddle webhook HMAC verification
+      // Capture raw body buffer — required for Safepay webhook HMAC signature verification
       rawBody: true,
     });
 

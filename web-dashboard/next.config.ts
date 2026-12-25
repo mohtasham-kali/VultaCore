@@ -9,8 +9,8 @@ const nextConfig: NextConfig = {
   // In self-hosted Node environments (Hostinger / Docker), use 'standalone'.
   output: isExport ? 'export' : (isVercel ? undefined : 'standalone'),
   // Tauri serves files from disk, trailing slashes ensure index.html routing works.
-  // In server (standalone) mode, disable trailing slashes so API route handlers like
-  // /api/webhook are not 308-redirected to /api/webhook/ before Paddle can POST to them.
+  // In server (standalone) mode, disable trailing slashes so API route handlers
+  // are not 308-redirected before external webhooks can POST to them.
   trailingSlash: isExport ? true : false,
   eslint: {
     ignoreDuringBuilds: true,
@@ -37,12 +37,12 @@ const nextConfig: NextConfig = {
                 key: 'Content-Security-Policy',
                 value: [
                   "default-src 'self'",
-                  "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://*.supabase.co https://cdn.paddle.com https://sandbox-cdn.paddle.com https://*.paddle.com https://pay.google.com https://www.gstatic.com",
+                  "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://*.supabase.co https://*.getsafepay.com https://*.getsafepay.pk https://www.gstatic.com",
                   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
                   "font-src 'self' https://fonts.gstatic.com data:",
-                  "img-src 'self' data: blob: https: https://*.paddle.com https://checkout.paddle.com",
-                  "connect-src 'self' https: wss: ws: https://*.paddle.com https://api.paddle.com https://sandbox-api.paddle.com",
-                  "frame-src 'self' https://*.paddle.com https://checkout.paddle.com https://sandbox-checkout.paddle.com https://buy.paddle.com https://sandbox-buy.paddle.com https://pay.google.com",
+                  "img-src 'self' data: blob: https: https://*.getsafepay.com https://*.getsafepay.pk",
+                  "connect-src 'self' https: wss: ws: https://*.getsafepay.com https://*.getsafepay.pk",
+                  "frame-src 'self' https://*.getsafepay.com https://*.getsafepay.pk",
                 ].join('; '),
               },
             ],

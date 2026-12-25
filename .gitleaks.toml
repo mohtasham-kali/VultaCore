@@ -18,14 +18,18 @@ regexes = [
   '''placeholder-anon-key''',
   '''https://placeholder\.supabase\.co''',
   '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZS''', # Supabase public anon key prefix
-  '''test_9e29179d58ce76ae5336e35a234''', # Paddle sandbox client token (browser-public)
-  '''live_5bafc73b23c79ca1e42182ec16a''', # Paddle live client token (browser-public)
-  '''(?:test|live)_[0-9a-f]{27}''', # Paddle browser-public client token pattern
-  '''pdl_ntfset_your_destination_secret_here''',
-  '''pdl_sdbx_apikey_your_api_key_here''',
-  '''your_paddle_webhook_secret''',
+  '''your_safepay_api_key_here''',
+  '''your_safepay_v1_secret_key_here''',
+  '''your_safepay_webhook_secret_here''',
   '''your_supabase_service_role_secret''',
 ]
+
+[[rules]]
+id = "vultacore-safepay-secret"
+description = "Safepay API / Webhook Secret Detection"
+regex = '''(?i)safepay[-_]?(?:api[-_]?key|v1[-_]?secret|webhook[-_]?secret)\s*[:=]\s*['"]?(?:sec_[0-9a-f-]{20,}|[0-9a-f]{48,})['"]?'''
+secretGroup = 0
+keywords = ["safepay", "SAFEPAY_API_KEY", "SAFEPAY_V1_SECRET", "SAFEPAY_WEBHOOK_SECRET"]
 
 [[rules]]
 id = "vultacore-lemonsqueezy-api-key"
@@ -40,4 +44,3 @@ description = "Supabase Service Role Secret Key"
 regex = '''(?i)(?:supabase|service)[-_]?(?:role|secret)[-_]?(?:key)?\s*[:=]\s*['"]ey[a-zA-Z0-9_\-\.]{50,}['"]'''
 secretGroup = 0
 keywords = ["supabase", "service_role", "SUPABASE_SERVICE_KEY"]
-

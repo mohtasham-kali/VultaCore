@@ -442,8 +442,7 @@ function inspectRequestHead(req) {
 
     // Skip body buffering for raw webhook HMAC routes & file uploads
     const skipBodyInspection =
-        cleanPath.startsWith('/api/webhook') ||
-        cleanPath.startsWith('/api/billing/webhook') ||
+        cleanPath.startsWith('/api/billing/safepay/webhook') ||
         cleanPath.startsWith('/api/download') ||
         req.method === 'GET' ||
         req.method === 'HEAD' ||

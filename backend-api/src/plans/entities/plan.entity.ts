@@ -82,10 +82,10 @@ export class Plan {
   planChangePolicy: string; // 'immediate' | 'renewal' | 'new_subscribers'
 
   @Column({ type: 'varchar', nullable: true })
-  paddlePriceIdMonth: string | null;
+  safepayPlanIdMonth: string | null;
 
   @Column({ type: 'varchar', nullable: true })
-  paddlePriceIdYear: string | null;
+  safepayPlanIdYear: string | null;
 
   @Column('simple-array', { nullable: true })
   features: string[] | null; // legacy feature names list

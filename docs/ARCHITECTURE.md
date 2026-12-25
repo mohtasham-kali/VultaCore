@@ -27,7 +27,7 @@
 
 * [**`server.js`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/server.js): Entry point for Phusion Passenger. Spawns child engines and tunnels HTTP/WebSocket traffic through Unix sockets.
 * [**`web-dashboard/`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/web-dashboard): Next.js 15 App Router frontend with Tailwind CSS and Supabase SSR authentication.
-* [**`backend-api/`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/backend-api): NestJS 11 backend service providing REST endpoints, WebSockets, TypeORM persistence, and Lemon Squeezy billing.
+* [**`backend-api/`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/backend-api): NestJS 11 backend service providing REST endpoints, WebSockets, TypeORM persistence, and Safepay billing.
 * [**`ai-services/`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/ai-services): Python FastAPI engine managing dynamic fallback prompts across Gemini 3.8 Flash, Groq LLaMA, and OpenRouter.
 * [**`infra/`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/infra): Terraform IaC configurations and hardened Kubernetes manifests.
 * [**`docs/`**](file:///home/hacker/Documents/Projects/SaaS%202.0/tri-stack/docs): Complete DevSecOps and incident response documentation.
