@@ -66,20 +66,47 @@ export class EntitlementsService {
    * Checks if user has administrator privileges for complete server-side bypass.
    */
   async isAdminUser(userId: string): Promise<boolean> {
+    const adminEmail = (process.env.ADMIN_EMAIL || 'mohtasham.siddiqui17@gmail.com')
+      .toLowerCase()
+      .trim();
+
     try {
-      const rows = await this.subRepo.manager.query(
-        `SELECT email, role, "isAdmin" FROM "user" WHERE id = $1 UNION SELECT email, role, false as "isAdmin" FROM profiles WHERE id = $1 LIMIT 1`,
+      const userRows = await this.subRepo.manager.query(
+        `SELECT email, "isAdmin" FROM "user" WHERE id = $1`,
         [userId],
       );
-      if (rows && rows.length > 0) {
-        const u = rows[0];
-        const email = (u.email || '').toLowerCase().trim();
-        const adminEmail = (process.env.ADMIN_EMAIL || 'mohtasham.siddiqui17@gmail.com').toLowerCase().trim();
-        return u.isAdmin === true || u.role === 'admin' || email === adminEmail;
+      if (
+        Array.isArray(userRows) &&
+        userRows.some(
+          (u: any) =>
+            u.isAdmin === true ||
+            u.isAdmin === 1 ||
+            String(u.email || '').toLowerCase().trim() === adminEmail,
+        )
+      ) {
+        return true;
       }
     } catch (err) {
-      this.logger.warn(`Could not verify admin status for ${userId}: ${err}`);
+      this.logger.warn(`Could not verify admin status on "user" for ${userId}: ${err}`);
     }
+
+    try {
+      const profileRows = await this.subRepo.manager.query(
+        `SELECT email FROM profiles WHERE id = $1`,
+        [userId],
+      );
+      if (
+        Array.isArray(profileRows) &&
+        profileRows.some(
+          (p: any) => String(p.email || '').toLowerCase().trim() === adminEmail,
+        )
+      ) {
+        return true;
+      }
+    } catch {
+      // profiles table does not exist in standalone SQLite test DBs
+    }
+
     return false;
   }
 
@@ -91,15 +118,29 @@ export class EntitlementsService {
     let activeRank = fallbackRank;
     if (!activeRank) {
       try {
-        const rows = await this.subRepo.manager.query(
-          `SELECT rank FROM "user" WHERE id = $1 UNION SELECT INITCAP(plan) as rank FROM profiles WHERE id = $1 LIMIT 1`,
+        const userRows = await this.subRepo.manager.query(
+          `SELECT rank FROM "user" WHERE id = $1 LIMIT 1`,
           [userId],
         );
-        if (rows && rows[0]?.rank) {
-          activeRank = rows[0].rank;
+        if (userRows?.[0]?.rank && !String(userRows[0].rank).startsWith('Level ')) {
+          activeRank = userRows[0].rank;
         }
       } catch (err) {
-        this.logger.warn(`Could not check user/profiles table for rank: ${err}`);
+        this.logger.warn(`Could not check "user" table for rank: ${err}`);
+      }
+
+      if (!activeRank) {
+        try {
+          const profileRows = await this.subRepo.manager.query(
+            `SELECT INITCAP(plan) as rank FROM profiles WHERE id = $1 LIMIT 1`,
+            [userId],
+          );
+          if (profileRows?.[0]?.rank) {
+            activeRank = profileRows[0].rank;
+          }
+        } catch {
+          // Ignore when profiles table is absent (e.g., SQLite tests)
+        }
       }
     }
 
@@ -111,7 +152,7 @@ export class EntitlementsService {
     let sub = await this.subRepo.findOne({
       where: { userId },
       relations: ['plan'],
-      order: { createdAt: 'DESC' },
+      order: { updatedAt: 'DESC', createdAt: 'DESC' },
     });
 
     if (!sub) {

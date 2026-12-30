@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { Check, Loader2, Sparkles, Zap, ExternalLink, ShieldCheck } from "lucide-react";
 import { EnterpriseContactModal } from "@/components/subscription/EnterpriseContactModal";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { useEntitlements } from "@/hooks/useEntitlements";
 import { io, Socket } from "socket.io-client";
 import { useSearchParams } from "next/navigation";
 import { API_BASE_URL, SOCKET_URL } from "@/lib/constants";
@@ -128,6 +129,11 @@ const PAYMENT_METHODS = [
 
 function SubscriptionPageClient() {
   const { user, session } = useAuth();
+  const { refresh: refreshEntitlements } = useEntitlements();
+  const refreshEntitlementsRef = useRef(refreshEntitlements);
+  useEffect(() => {
+    refreshEntitlementsRef.current = refreshEntitlements;
+  }, [refreshEntitlements]);
   const searchParams = useSearchParams();
   const [plans, setPlans] = useState<DynamicPlan[]>(FALLBACK_PLANS);
   const [currentPlan, setCurrentPlan] = useState<string>("Free");
@@ -142,7 +148,9 @@ function SubscriptionPageClient() {
   useEffect(() => {
     const upgraded = searchParams.get("upgraded");
     const canceled = searchParams.get("canceled");
-    const trackerParam = searchParams.get("tracker");
+    const rawTracker = searchParams.get("tracker") || "";
+    const trackerMatch = rawTracker.match(/^track_[a-zA-Z0-9_-]+/);
+    const cleanTracker = trackerMatch ? trackerMatch[0] : null;
 
     if (canceled === "true") {
       setCheckoutError("Checkout was canceled. You have not been charged.");
@@ -150,19 +158,21 @@ function SubscriptionPageClient() {
       return;
     }
 
-    if (upgraded !== "true") return;
+    if (!cleanTracker && upgraded !== "true") return;
 
-    if (trackerParam && user?.id) {
+    if (cleanTracker) {
+      if (!user?.id) return;
+
       let active = true;
       fetch(`${API_BASE_URL}/billing/safepay/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tracker: trackerParam, userId: user.id }),
+        body: JSON.stringify({ tracker: cleanTracker, userId: user.id }),
       })
         .then(async (res) => {
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
-            throw new Error(data?.message || data?.error || "Verification pending");
+            throw new Error(data?.message || data?.error || "Verification failed");
           }
           return data;
         })
@@ -170,24 +180,39 @@ function SubscriptionPageClient() {
           if (!active) return;
           if (data?.verified && data?.planName) {
             setCurrentPlan(data.planName);
+            refreshEntitlementsRef.current?.();
+            window.dispatchEvent(
+              new CustomEvent("subscriptionUpdated", {
+                detail: { planName: data.planName },
+              }),
+            );
             setJustUpgraded(
               `🎉 Payment verified! Your ${data.planName} plan is now active.`,
             );
             window.history.replaceState({}, "", "/subscription");
+            setTimeout(() => setJustUpgraded(null), 7000);
+          } else if (
+            data?.state === "TRACKER_CANCELLED" ||
+            data?.state === "TRACKER_EXPIRED"
+          ) {
+            setCheckoutError(
+              `Payment was ${data.state === "TRACKER_EXPIRED" ? "expired" : "canceled"} and could not be activated.`,
+            );
+            setTimeout(() => setCheckoutError(null), 7000);
           } else {
             setJustUpgraded(
               `⏳ Payment status is ${data?.state || "processing"}. Your plan will activate as soon as Safepay confirms completion.`,
             );
+            setTimeout(() => setJustUpgraded(null), 7000);
           }
-          setTimeout(() => setJustUpgraded(null), 7000);
         })
         .catch((err) => {
           if (!active) return;
-          console.warn("Safepay redirect verification notice:", err?.message || err);
-          setJustUpgraded(
-            "⏳ Payment received — waiting for final Safepay confirmation.",
+          console.warn("Safepay redirect verification failed:", err?.message || err);
+          setCheckoutError(
+            `Payment verification failed: ${err?.message || "Unable to verify Safepay payment."}`,
           );
-          setTimeout(() => setJustUpgraded(null), 6000);
+          setTimeout(() => setCheckoutError(null), 8000);
         });
       return () => {
         active = false;

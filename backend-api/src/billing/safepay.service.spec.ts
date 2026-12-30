@@ -94,6 +94,11 @@ describe('SafepayService (Checkout & Webhooks)', () => {
     expect(res.checkoutUrl).toContain('sandbox.api.getsafepay.com/embedded/');
     expect(res.checkoutUrl).toContain('tracker=track_test_123');
     expect(res.checkoutUrl).toContain('tbt=tbt_passport_token_abc');
+    const checkoutParsed = new URL(res.checkoutUrl);
+    expect(checkoutParsed.searchParams.get('order_id')).toMatch(/^VC-STANDARD-/);
+    const redirectParam = checkoutParsed.searchParams.get('redirect_url');
+    expect(redirectParam).toBe('https://vultacore.techprogression.com/subscription');
+    expect(redirectParam).not.toContain('?');
     expect(mockedAxios.post).toHaveBeenNthCalledWith(
       1,
       'https://sandbox.api.getsafepay.com/order/payments/v3/',
@@ -350,6 +355,47 @@ describe('SafepayService (Checkout & Webhooks)', () => {
       'Standard',
       'active',
     );
+  });
+
+  it('extracts clean tracker token when redirect query appends ?order_id=undefined', async () => {
+    const { service, usersService, dataSource } = makeService();
+    mockedAxios.get.mockResolvedValueOnce({
+      data: {
+        data: {
+          token: 'track_f0b13d8c-5bdd-472a-a195-34d57b355cce',
+          environment: 'sandbox',
+          state: 'TRACKER_ENDED',
+          client: { api_key: TEST_API_KEY },
+          metadata: { order_id: { key: 'order_id', value: 'VC-STANDARD-CLEAN' } },
+          purchase_totals: { quote_amount: { amount: 2900, currency: 'USD' } },
+        },
+      },
+    } as any);
+    dataSource.query.mockResolvedValueOnce([
+      {
+        userId: 'user_clean',
+        planName: 'Standard',
+        billingCycle: 'month',
+        amountMinor: 2900,
+        currency: 'USD',
+        trackerToken: 'track_f0b13d8c-5bdd-472a-a195-34d57b355cce',
+        orderId: 'VC-STANDARD-CLEAN',
+        status: 'pending',
+      },
+    ]);
+
+    const res = await service.verifyTrackerAndActivate(
+      'track_f0b13d8c-5bdd-472a-a195-34d57b355cce?order_id=undefined',
+      'user_clean',
+    );
+    expect(res.verified).toBe(true);
+    expect(res.activated).toBe(true);
+    expect(res.tracker).toBe('track_f0b13d8c-5bdd-472a-a195-34d57b355cce');
+    expect(mockedAxios.get).toHaveBeenCalledWith(
+      'https://sandbox.api.getsafepay.com/reporter/api/v1/payments/track_f0b13d8c-5bdd-472a-a195-34d57b355cce',
+      expect.any(Object),
+    );
+    expect(usersService.updatePlan).toHaveBeenCalledWith('user_clean', 'Standard', false);
   });
 
   it('fails closed when SAFEPAY_WEBHOOK_SECRET is missing', async () => {

@@ -3,5 +3,13 @@
     "x-nextjs-stale-time": "300",
     "x-nextjs-prerender": "1",
     "x-next-cache-tags": "_N_T_/layout,_N_T_/(app)/layout,_N_T_/(app)/admin/layout,_N_T_/(app)/admin/subscriptions/layout,_N_T_/(app)/admin/subscriptions/page,_N_T_/admin/subscriptions"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/85aba5fa16d2cfe4e70746285eb65fd1601a4e56bd0639c2713e9f5ec5c2b2d3/$/admin/subscriptions",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(app)/admin/subscriptions/page"
+    },
+    "isFallback": false
   }
 }

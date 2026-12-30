@@ -105,24 +105,37 @@ export class UsersService {
     try {
       const planRows = await this.usersRepository.query(
         `SELECT id, name FROM plan WHERE LOWER(name) = LOWER($1) OR LOWER(slug) = LOWER($1) LIMIT 1`,
-        [planName]
+        [planName],
       );
       const planId = planRows && planRows[0] ? planRows[0].id : null;
       const canonicalName = planRows && planRows[0] ? planRows[0].name : planName;
+      const isEnterprise = canonicalName.toLowerCase() === 'enterprise';
 
-      await this.usersRepository.query(
-        `INSERT INTO user_subscription ("id", "userId", "planId", "planName", "status", "billingInterval", "currentPeriodStart", "currentPeriodEnd", "createdAt", "updatedAt")
-         VALUES (gen_random_uuid(), $1, $2, $3, 'active', 'month', NOW(), NOW() + interval '30 days', NOW(), NOW())
-         ON CONFLICT DO NOTHING`,
-        [userId, planId, canonicalName]
+      const existing = await this.usersRepository.query(
+        `SELECT id FROM user_subscription WHERE "userId" = $1 LIMIT 1`,
+        [userId],
       );
 
-      await this.usersRepository.query(
-        `UPDATE user_subscription
-         SET "planId" = $1, "planName" = $2, "status" = 'active', "updatedAt" = NOW()
-         WHERE "userId" = $3`,
-        [planId, canonicalName, userId]
-      );
+      if (Array.isArray(existing) && existing.length > 0) {
+        await this.usersRepository.query(
+          `UPDATE user_subscription
+           SET "planId" = $1,
+               "planName" = $2,
+               "status" = 'active',
+               "isEnterpriseCustom" = CASE WHEN $3 THEN "isEnterpriseCustom" ELSE false END,
+               "updatedAt" = CURRENT_TIMESTAMP
+           WHERE "userId" = $4`,
+          [planId, canonicalName, isEnterprise, userId],
+        );
+      } else {
+        const periodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+        await this.usersRepository.query(
+          `INSERT INTO user_subscription
+            ("id", "userId", "planId", "planName", "status", "billingInterval", "isEnterpriseCustom", "currentPeriodStart", "currentPeriodEnd", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, 'active', 'month', $5, CURRENT_TIMESTAMP, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [crypto.randomUUID(), userId, planId, canonicalName, isEnterprise, periodEnd],
+        );
+      }
     } catch (subErr) {
       console.warn('Failed to sync user_subscription in updatePlan:', subErr);
     }

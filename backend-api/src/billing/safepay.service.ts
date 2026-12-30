@@ -397,11 +397,14 @@ export class SafepayService {
       }
 
       // 3. Build hosted/embedded checkout URL
-      const redirectUrl = `${this.appUrl}/subscription?upgraded=true&provider=safepay&tracker=${encodeURIComponent(trackerToken)}`;
+      // Safepay JS unconditionally appends `?order_id=...&tracker=...` to redirect_url,
+      // so keep redirect_url free of query params and pass order_id explicitly.
+      const redirectUrl = `${this.appUrl}/subscription`;
       const cancelUrl = `${this.appUrl}/subscription?canceled=true&provider=safepay`;
 
       const checkoutParams = new URLSearchParams({
         env: this.environment,
+        order_id: orderId,
         tracker: trackerToken,
         tbt,
         source: 'hosted',
@@ -840,8 +843,10 @@ export class SafepayService {
     billingCycle?: string;
     alreadyCompleted?: boolean;
   }> {
-    const tracker = String(trackerToken || '').trim();
-    if (!tracker || !tracker.startsWith('track_')) {
+    const rawTracker = String(trackerToken || '').trim();
+    const trackerMatch = rawTracker.match(/^track_[a-zA-Z0-9_-]+/);
+    const tracker = trackerMatch ? trackerMatch[0] : '';
+    if (!tracker) {
       throw new BadRequestException('A valid Safepay tracker token (track_...) is required.');
     }
 

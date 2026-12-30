@@ -325,7 +325,7 @@ export class PlansService implements OnModuleInit {
       const resolved = await this.resolvePlanFeatures(plan.id);
       (plan as any).resolvedFeatures = resolved;
 
-      // Populate planFeatures with resolved items so frontend sees all inherited features
+      // Populate planFeatures with resolved items (omit circular `plan` back-ref for JSON serialization)
       plan.planFeatures = resolved.map((rf) => ({
         id: rf.featureId,
         planId: plan.id,
@@ -346,8 +346,7 @@ export class PlansService implements OnModuleInit {
         } as any,
         createdAt: new Date(),
         updatedAt: new Date(),
-        plan,
-      }));
+      })) as any;
 
       // Also populate string features array
       plan.features = resolved

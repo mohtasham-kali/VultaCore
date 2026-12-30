@@ -3,5 +3,13 @@
     "x-nextjs-stale-time": "300",
     "x-nextjs-prerender": "1",
     "x-next-cache-tags": "_N_T_/layout,_N_T_/(app)/layout,_N_T_/(app)/forum/layout,_N_T_/(app)/forum/post/layout,_N_T_/(app)/forum/post/page,_N_T_/forum/post"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/e10eb5c2908b762b1c5f87554eb4786a86ec14a2bb3332dd307edb5460284f74/$/forum/post",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(app)/forum/post/page"
+    },
+    "isFallback": false
   }
 }

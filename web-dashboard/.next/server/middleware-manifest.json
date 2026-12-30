@@ -10,18 +10,18 @@
       "page": "/",
       "matchers": [
         {
-          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?(?:\\/((?!_next\\/static|_next\\/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*))(\\.json)?[\\/#\\?]?$",
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?(?:\\/((?!_next\\/static|_next\\/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*))(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
           "originalSource": "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"
         }
       ],
       "wasm": [],
       "assets": [],
       "env": {
-        "__NEXT_BUILD_ID": "noXJJwh5L8w7jKz0uMidQ",
+        "__NEXT_BUILD_ID": "kK2VpTjtm7Kcu7yZDdwC7",
         "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY": "4f/PC3M0LLAL2G4IC7+aszI3ausRWIXP/GHpBRcQ40c=",
-        "__NEXT_PREVIEW_MODE_ID": "addc9ca3f49e18a6800cd00f844457b4",
-        "__NEXT_PREVIEW_MODE_ENCRYPTION_KEY": "2615471bfa77aa3fa21f890a578c131f16cc406b32d13a859dce94627a0bb331",
-        "__NEXT_PREVIEW_MODE_SIGNING_KEY": "b926ac91b9fe5c3810a417cf0a1b107df91634d413fdcbf48d48239ffda7c892"
+        "__NEXT_PREVIEW_MODE_ID": "c92b9599b84f904bf610dc4548790b82",
+        "__NEXT_PREVIEW_MODE_SIGNING_KEY": "0684e3ff432adeac40079594589b836e32577893b39af10b8f5eb8d500ed9831",
+        "__NEXT_PREVIEW_MODE_ENCRYPTION_KEY": "2c2344ba0da0f1ff898820dd7e62ef71f25172ce30b6ac42f9b121651d60a682"
       }
     }
   },

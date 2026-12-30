@@ -3,5 +3,13 @@
     "x-nextjs-stale-time": "300",
     "x-nextjs-prerender": "1",
     "x-next-cache-tags": "_N_T_/layout,_N_T_/(app)/layout,_N_T_/(app)/admin/layout,_N_T_/(app)/admin/system-health/layout,_N_T_/(app)/admin/system-health/page,_N_T_/admin/system-health"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/275b8fdf3ab7bd3ad1a46242cd49f7800d11c11a4d8e26017abd54cf16d9fa00/$/admin/system-health",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(app)/admin/system-health/page"
+    },
+    "isFallback": false
   }
 }

@@ -3,5 +3,13 @@
     "x-nextjs-stale-time": "300",
     "x-nextjs-prerender": "1",
     "x-next-cache-tags": "_N_T_/layout,_N_T_/maintenance/layout,_N_T_/maintenance/page,_N_T_/maintenance"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/e1ec25c97c5089a9cbf82ed34f66766bc6069c9d970e5108cd2bab51ef32560a/$/maintenance",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/maintenance/page"
+    },
+    "isFallback": false
   }
 }
