@@ -3,6 +3,7 @@ import Link from "next/link";
 export const metadata = {
   title: "Privacy Policy — VultaCore",
   description: "Privacy policy describing how TechProgression collects, uses, and safeguards your personal data on VultaCore.",
+  alternates: { canonical: "https://vultacore.techprogression.com/privacy" },
 };
 
 export default function PrivacyPage() {

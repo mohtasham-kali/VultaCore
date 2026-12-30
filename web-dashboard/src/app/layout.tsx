@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 
 const BASE_URL = 'https://vultacore.techprogression.com';
 
-// JSON-LD Organization schema
+// JSON-LD multi-type Schema.org structured data graph
 const organizationJsonLd = {
   "@context": "https://schema.org",
   "@graph": [
@@ -26,7 +26,11 @@ const organizationJsonLd = {
       "@type": "Organization",
       "@id": `${BASE_URL}/#organization`,
       name: "VultaCore",
-      url: BASE_URL,
+      legalName: "TechProgression",
+      url: `${BASE_URL}/`,
+      description:
+        "TechProgression's unified developer and cybersecurity SaaS platform offering AI mini-bots, technical forums, real-time telemetry, and enterprise security tooling.",
+      email: "support@techprogression.com",
       logo: {
         "@type": "ImageObject",
         url: `${BASE_URL}/icon_master.png`,
@@ -39,13 +43,14 @@ const organizationJsonLd = {
         "@type": "ContactPoint",
         contactType: "customer support",
         email: "support@techprogression.com",
-        url: `${BASE_URL}/enterprise-contact`,
+        url: `${BASE_URL}/contact`,
+        availableLanguage: ["English"],
       },
     },
     {
       "@type": "WebSite",
       "@id": `${BASE_URL}/#website`,
-      url: BASE_URL,
+      url: `${BASE_URL}/`,
       name: "VultaCore",
       description:
         "A unified developer and cybersecurity platform with AI bots, community forums, analytics, and enterprise security tooling.",
@@ -60,12 +65,27 @@ const organizationJsonLd = {
       },
     },
     {
+      "@type": "WebPage",
+      "@id": `${BASE_URL}/#webpage`,
+      url: `${BASE_URL}/`,
+      name: "VultaCore — Developer & Cybersecurity Platform",
+      isPartOf: { "@id": `${BASE_URL}/#website` },
+      about: { "@id": `${BASE_URL}/#organization` },
+      description:
+        "A unified ecosystem for developers and security researchers. AI-powered assistance, real-time analytics, community forums, and security tooling.",
+      mainContentOfPage: {
+        "@type": "WebPageElement",
+        cssSelector: "main",
+      },
+    },
+    {
       "@type": "SoftwareApplication",
       "@id": `${BASE_URL}/#app`,
       name: "VultaCore",
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Windows, macOS, Linux",
       url: `${BASE_URL}/download`,
+      publisher: { "@id": `${BASE_URL}/#organization` },
       offers: {
         "@type": "Offer",
         price: "0",
@@ -85,7 +105,7 @@ export const metadata: Metadata = {
     "A unified ecosystem for developers and security researchers. AI-powered assistance, real-time analytics, community forums, and security tooling — all in one dashboard.",
   metadataBase: new URL(BASE_URL),
   alternates: {
-    canonical: BASE_URL,
+    canonical: `${BASE_URL}/`,
   },
   openGraph: {
     type: "website",
@@ -174,38 +194,97 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {/* WebMCP in-browser tool registration for agent-ready browsing */}
+        {/* WebMCP in-browser tool registration across navigator.modelContext, document.modelContext & window.toolManager */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
-              if (typeof navigator !== 'undefined' && navigator.modelContext && navigator.modelContext.registerTool) {
-                navigator.modelContext.registerTool({
-                  name: 'vultacore_search_forum',
-                  description: 'Search the VultaCore developer or cybersecurity forum for posts, questions, and discussions.',
-                  inputSchema: {
-                    type: 'object',
-                    properties: {
-                      query: { type: 'string', description: 'Search query' },
-                      forum: { type: 'string', enum: ['dev', 'cyber'], description: 'Which forum to search' }
+              (function() {
+                if (typeof window === 'undefined' || window.__vultacoreWebMcpInit) return;
+                window.__vultacoreWebMcpInit = true;
+
+                var tools = [
+                  {
+                    name: 'vultacore_search_forum',
+                    title: 'Search VultaCore Forum',
+                    description: 'Search the VultaCore developer or cybersecurity forum for posts, questions, and discussions.',
+                    inputSchema: {
+                      type: 'object',
+                      properties: {
+                        query: { type: 'string', description: 'Search query' },
+                        forum: { type: 'string', enum: ['dev', 'cyber'], description: 'Which forum to search' }
+                      },
+                      required: ['query']
                     },
-                    required: ['query']
+                    execute: async function(input) {
+                      var q = (input && input.query) ? String(input.query) : '';
+                      var f = (input && input.forum === 'cyber') ? 'cyber' : 'dev';
+                      window.location.href = '/forum/' + f + '?q=' + encodeURIComponent(q);
+                      return { content: [{ type: 'text', text: 'Navigating to /forum/' + f + '?q=' + encodeURIComponent(q) }] };
+                    }
                   },
-                  execute: function(input) {
-                    const f = input.forum || 'dev';
-                    window.location.href = '/forum/' + f + '?q=' + encodeURIComponent(input.query);
-                    return { status: 'navigating' };
+                  {
+                    name: 'vultacore_health',
+                    title: 'Platform Health Check',
+                    description: 'Check the live health and readiness of all VultaCore services (backend, dashboard, AI engine).',
+                    inputSchema: { type: 'object', properties: {} },
+                    execute: async function() {
+                      var r = await fetch('/health');
+                      var data = await r.json();
+                      return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+                    }
+                  },
+                  {
+                    name: 'vultacore_pricing',
+                    title: 'Inspect VultaCore Subscription Plans',
+                    description: 'Fetch published VultaCore subscription tiers, prices, and entitlements.',
+                    inputSchema: { type: 'object', properties: {} },
+                    execute: async function() {
+                      var r = await fetch('/api/plans/published');
+                      var data = await r.json();
+                      return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+                    }
                   }
-                });
-                navigator.modelContext.registerTool({
-                  name: 'vultacore_health',
-                  description: 'Check the live health and readiness of all VultaCore services (backend, dashboard, AI engine).',
-                  inputSchema: { type: 'object', properties: {} },
-                  execute: async function() {
-                    const r = await fetch('/health');
-                    return r.json();
+                ];
+
+                function registerAll() {
+                  var targets = [];
+                  if (typeof navigator !== 'undefined' && navigator.modelContext && typeof navigator.modelContext.registerTool === 'function') {
+                    targets.push({ kind: 'modelContext', api: navigator.modelContext });
                   }
-                });
-              }
+                  if (typeof document !== 'undefined' && document.modelContext && typeof document.modelContext.registerTool === 'function' &&
+                      (!navigator.modelContext || document.modelContext !== navigator.modelContext)) {
+                    targets.push({ kind: 'modelContext', api: document.modelContext });
+                  }
+                  if (window.toolManager && typeof window.toolManager.registerTool === 'function') {
+                    targets.push({ kind: 'toolManager', api: window.toolManager });
+                  }
+
+                  targets.forEach(function(target) {
+                    tools.forEach(function(t) {
+                      try {
+                        if (target.kind === 'toolManager') {
+                          target.api.registerTool({
+                            name: t.name,
+                            naturalLanguageProperties: {
+                              title: t.title,
+                              description: t.description,
+                              inputSchema: t.inputSchema
+                            },
+                            execute: t.execute
+                          });
+                        } else {
+                          target.api.registerTool(t);
+                        }
+                      } catch (_) {}
+                    });
+                  });
+                }
+
+                registerAll();
+                if (typeof document !== 'undefined' && document.readyState === 'loading') {
+                  document.addEventListener('DOMContentLoaded', registerAll, { once: true });
+                }
+              })();
             `,
           }}
         />

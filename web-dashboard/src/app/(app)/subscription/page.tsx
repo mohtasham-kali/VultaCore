@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, Suspense } from "react";
-import { Check, Loader2, Sparkles, Zap, ExternalLink, ShieldCheck } from "lucide-react";
-import { EnterpriseContactModal } from "@/components/subscription/EnterpriseContactModal";
+import { Check, Loader2, Sparkles, Zap, ExternalLink, ShieldCheck, Sliders } from "lucide-react";
+import { EnterpriseContactModal, type SubscriptionInquiryMode } from "@/components/subscription/EnterpriseContactModal";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useEntitlements } from "@/hooks/useEntitlements";
@@ -143,6 +143,8 @@ function SubscriptionPageClient() {
   const [justUpgraded, setJustUpgraded] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState(false);
+  const [inquiryMode, setInquiryMode] = useState<SubscriptionInquiryMode>("enterprise_custom");
+  const [inquiryTargetPlan, setInquiryTargetPlan] = useState<string>("");
 
   // Detect return from Safepay checkout and verify tracker server-to-server
   useEffect(() => {
@@ -319,9 +321,15 @@ function SubscriptionPageClient() {
       .catch(() => {});
   }, [user, session]);
 
+  const openInquiryModal = (mode: SubscriptionInquiryMode, targetPlanName: string = "") => {
+    setInquiryMode(mode);
+    setInquiryTargetPlan(targetPlanName);
+    setIsEnterpriseModalOpen(true);
+  };
+
   const handleAction = async (plan: DynamicPlan) => {
     if (plan.isCustomPricing || plan.name.toLowerCase() === "enterprise") {
-      setIsEnterpriseModalOpen(true);
+      openInquiryModal("enterprise_custom", plan.name);
       return;
     }
 
@@ -337,13 +345,9 @@ function SubscriptionPageClient() {
     const planRank = PLAN_RANKS[planKey] ?? 0;
     const currentRank = PLAN_RANKS[currentKey] ?? 0;
 
-    // Downgrade to lower tier -> direct to support email for Safepay billing adjustment
+    // Downgrade to lower tier -> submit structured downgrade inquiry for admin review
     if (planRank < currentRank) {
-      const subject = encodeURIComponent(`Plan Change Request (${currentPlan} → ${plan.name}) - VultaCore`);
-      const body = encodeURIComponent(
-        `Hi VultaCore Support,\n\nI would like to change my subscription plan from ${currentPlan} to ${plan.name}.\n\nAccount Email: ${user.email}\nUser ID: ${user.id}\n\nThank you.`,
-      );
-      window.location.href = `mailto:support@techprogression.com?subject=${subject}&body=${body}`;
+      openInquiryModal("downgrade", plan.name);
       return;
     }
 
@@ -383,12 +387,22 @@ function SubscriptionPageClient() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-12">
-      {/* Enterprise Contact Sales Modal */}
+      {/* Custom / Downgrade / Enterprise Subscription Inquiry Modal */}
       <EnterpriseContactModal
         isOpen={isEnterpriseModalOpen}
         onClose={() => setIsEnterpriseModalOpen(false)}
         userEmail={user?.email || ""}
         userId={user?.id || ""}
+        userName={
+          user?.user_metadata?.full_name ||
+          user?.user_metadata?.username ||
+          user?.email?.split("@")[0] ||
+          ""
+        }
+        defaultInquiryType={inquiryMode}
+        currentPlan={currentPlan}
+        targetPlan={inquiryTargetPlan}
+        availablePlans={plans.map((p) => p.name)}
       />
 
       {/* Header */}
@@ -510,7 +524,7 @@ function SubscriptionPageClient() {
           if (isCurrentPlan) {
             buttonText = "Current Plan";
           } else if (plan.isCustomPricing || planKey === "enterprise") {
-            buttonText = "Contact Sales";
+            buttonText = "Custom";
           } else if (isDowngrade) {
             buttonText = `Downgrade to ${plan.name}`;
           } else if (isUpgrade) {
@@ -614,7 +628,7 @@ function SubscriptionPageClient() {
                 ) : isCurrentPlan ? (
                   "Current Plan"
                 ) : plan.isCustomPricing || planKey === "enterprise" ? (
-                  "Contact Sales"
+                  "Custom"
                 ) : (
                   <>
                     {buttonText}
@@ -627,8 +641,16 @@ function SubscriptionPageClient() {
         })}
       </div>
 
-      {/* Billing Support */}
-      <div className="mt-16 text-center">
+      {/* Custom Inquiry / Billing Support */}
+      <div className="mt-16 flex flex-wrap items-center justify-center gap-3 text-center">
+        <button
+          type="button"
+          onClick={() => openInquiryModal("plan_customization", currentPlan)}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-200 hover:text-white text-sm font-medium transition-all duration-200"
+        >
+          <Sliders className="w-4 h-4" />
+          Request Custom Plan or Downgrade
+        </button>
         <a
           href={`mailto:support@techprogression.com?subject=${encodeURIComponent("Manage VultaCore Subscription")}`}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 hover:border-white/20 text-slate-300 hover:text-white text-sm font-medium transition-all duration-200"

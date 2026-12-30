@@ -1,0 +1,84 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "schema_version": "1.0",
+  "specVersion": "2025-06-18",
+  "name": "com.techprogression/vultacore",
+  "title": "VultaCore",
+  "description": "Developer and cybersecurity platform with AI bots, forums, analytics, and tools.",
+  "version": "1.0.0",
+  "url": "https://vultacore.techprogression.com",
+  "endpoint": "https://vultacore.techprogression.com/api/mcp",
+  "serverInfo": {
+    "name": "com.techprogression/vultacore",
+    "title": "VultaCore",
+    "version": "1.0.0"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://vultacore.techprogression.com/api/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://vultacore.techprogression.com/api/mcp"
+    }
+  ],
+  "organization": {
+    "name": "TechProgression",
+    "url": "https://techprogression.com",
+    "contact": "support@techprogression.com"
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    },
+    "prompts": {
+      "listChanged": false
+    }
+  },
+  "tools": [
+    {
+      "name": "vultacore_platform_info",
+      "description": "Retrieve VultaCore public platform capabilities, plans, and endpoints."
+    },
+    {
+      "name": "vultacore_search_topics",
+      "description": "Discover public developer and security forum routes and resources."
+    }
+  ],
+  "resources": [
+    {
+      "name": "llms-txt",
+      "description": "Agent-readable site overview with canonical links",
+      "uri": "https://vultacore.techprogression.com/llms.txt",
+      "mimeType": "text/plain"
+    },
+    {
+      "name": "sitemap",
+      "description": "XML sitemap listing all public pages",
+      "uri": "https://vultacore.techprogression.com/sitemap.xml",
+      "mimeType": "application/xml"
+    },
+    {
+      "name": "health",
+      "description": "Platform health status JSON endpoint",
+      "uri": "https://vultacore.techprogression.com/health",
+      "mimeType": "application/json"
+    }
+  ],
+  "content_policy": {
+    "search": "yes",
+    "ai_train": "no",
+    "ai_input": "yes"
+  },
+  "links": {
+    "about": "https://vultacore.techprogression.com/about",
+    "privacy": "https://vultacore.techprogression.com/privacy",
+    "terms": "https://vultacore.techprogression.com/terms",
+    "contact": "https://vultacore.techprogression.com/contact"
+  }
+}

@@ -6,6 +6,7 @@ import { Check, ShieldCheck, Zap, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { PricingTiers, type Tier } from "@/constants/pricing-tier";
 import { API_BASE_URL } from "@/lib/constants";
+import { EnterpriseContactModal, type SubscriptionInquiryMode } from "@/components/subscription/EnterpriseContactModal";
 
 const PLAN_RANKS: Record<string, number> = {
   free: 0,
@@ -34,6 +35,9 @@ export function PricingClient() {
   const [actionLoadingTier, setActionLoadingTier] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<"month" | "year">("month");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
+  const [inquiryMode, setInquiryMode] = useState<SubscriptionInquiryMode>("enterprise_custom");
+  const [inquiryTargetPlan, setInquiryTargetPlan] = useState<string>("");
 
   // Load published plans dynamically from backend
   useEffect(() => {
@@ -113,11 +117,9 @@ export function PricingClient() {
     if (user?.id && planKey === currentKey) return;
 
     if (tier.isCustomPricing || planKey === "enterprise") {
-      const subject = encodeURIComponent("Enterprise Plan Inquiry - VultaCore");
-      const body = encodeURIComponent(
-        `Hi TechProgression Sales Team,\n\nI would like to inquire about the VultaCore Enterprise Plan.\n\nMy Account Details:\n- Email: ${user?.email ?? "N/A"}\n- Username: ${user?.user_metadata?.username ?? user?.email?.split("@")[0] ?? "N/A"}\n- User ID: ${user?.id ?? "N/A"}\n\nPlease contact me to discuss custom pricing and onboarding.\n\nThank you!`,
-      );
-      window.open(`mailto:sales@techprogression.com?subject=${subject}&body=${body}`, "_blank");
+      setInquiryMode("enterprise_custom");
+      setInquiryTargetPlan(tier.name);
+      setIsInquiryModalOpen(true);
       return;
     }
 
@@ -131,9 +133,11 @@ export function PricingClient() {
       return;
     }
 
-    // Downgrades are managed via /subscription or billing support
+    // Downgrades submit a structured subscription inquiry for admin processing
     if (planRank < currentRank) {
-      window.location.href = "/subscription";
+      setInquiryMode("downgrade");
+      setInquiryTargetPlan(tier.name);
+      setIsInquiryModalOpen(true);
       return;
     }
 
@@ -170,6 +174,22 @@ export function PricingClient() {
 
   return (
     <div className="relative z-10 container mx-auto px-6 py-16 max-w-7xl">
+      <EnterpriseContactModal
+        isOpen={isInquiryModalOpen}
+        onClose={() => setIsInquiryModalOpen(false)}
+        userEmail={user?.email || ""}
+        userId={user?.id || ""}
+        userName={
+          user?.user_metadata?.full_name ||
+          user?.user_metadata?.username ||
+          user?.email?.split("@")[0] ||
+          ""
+        }
+        defaultInquiryType={inquiryMode}
+        currentPlan={currentPlan}
+        targetPlan={inquiryTargetPlan}
+        availablePlans={tiers.map((t) => t.name)}
+      />
       {/* Top Navigation & Header */}
       <div className="text-center max-w-3xl mx-auto mb-12 space-y-4">
         <Link href="/" className="text-sm text-purple-400 hover:text-purple-300 transition-colors">
@@ -245,9 +265,9 @@ export function PricingClient() {
           if (isCurrentPlan) {
             buttonText = "Current Plan";
           } else if (tier.isCustomPricing || planKey === "enterprise") {
-            buttonText = "Contact Sales";
+            buttonText = "Custom";
           } else if (isDowngrade) {
-            buttonText = `Manage / Downgrade`;
+            buttonText = `Downgrade to ${tier.name}`;
           } else if (isUpgrade) {
             buttonText = `Upgrade to ${tier.name}`;
           } else if (planKey === "free") {
@@ -336,7 +356,7 @@ export function PricingClient() {
                 ) : isCurrentPlan ? (
                   <span>Current Plan</span>
                 ) : tier.isCustomPricing || planKey === "enterprise" ? (
-                  <span>Contact Sales</span>
+                  <span>Custom</span>
                 ) : (
                   <>
                     <Zap className="w-4 h-4 text-purple-300" />

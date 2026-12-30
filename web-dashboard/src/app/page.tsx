@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Mail } from 'lucide-react';
+import { Mail, Search } from 'lucide-react';
 import { UserDropdown } from '@/components/auth/UserDropdown';
 import { NotificationCenter } from '@/components/notifications/NotificationCenter';
 
@@ -9,7 +9,7 @@ export const metadata = {
   title: 'VultaCore — Developer & Cybersecurity Platform',
   description:
     'A unified ecosystem for developers and security researchers. AI-powered assistance, real-time analytics, community forums, and security tooling.',
-  alternates: { canonical: BASE_URL },
+  alternates: { canonical: `${BASE_URL}/` },
 };
 
 export default function Home() {
@@ -21,11 +21,20 @@ export default function Home() {
         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-700/20 rounded-full blur-[100px]" />
       </div>
 
-      <div className="relative z-10 container mx-auto px-6 py-12">
+      <main className="relative z-10 container mx-auto px-6 py-12">
         {/* Header */}
-        <header className="flex justify-between items-center mb-16">
-          <div className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-blue-400">
-            VultaCore
+        <header className="flex flex-wrap justify-between items-center gap-4 mb-16">
+          <div className="flex items-center gap-8">
+            <Link href="/" className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-blue-400">
+              VultaCore
+            </Link>
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm text-slate-300">
+              <Link href="/about" className="hover:text-white transition-colors">About</Link>
+              <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
+              <Link href="/download" className="hover:text-white transition-colors">Download</Link>
+              <Link href="/contact" className="hover:text-white transition-colors">Contact</Link>
+              <Link href="/terms" className="hover:text-white transition-colors">Terms</Link>
+            </nav>
           </div>
           <div className="flex gap-6 items-center">
             <NotificationCenter />
@@ -39,11 +48,11 @@ export default function Home() {
           <h1 className="text-6xl font-extrabold mb-6 tracking-tight">
             The Future of <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">Development</span> & <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">Security</span>
           </h1>
-          <p className="text-slate-400 text-xl max-w-2xl mx-auto mb-10">
+          <p className="text-slate-400 text-xl max-w-2xl mx-auto mb-8">
             A unified ecosystem for developers and security researchers. 
             AI-powered assistance, real-time analytics, and community-driven knowledge.
           </p>
-          <div className="flex justify-center gap-4">
+          <div className="flex flex-wrap justify-center gap-4 mb-8">
             <Link href="/forum/dev" className="px-8 py-3 rounded-xl bg-white text-black font-semibold hover:scale-105 transition-transform">
               Join Forum
             </Link>
@@ -51,6 +60,32 @@ export default function Home() {
               Launch AI Bot
             </Link>
           </div>
+
+          {/* Declarative WebMCP search form */}
+          <form
+            action="/forum/dev"
+            method="get"
+            toolname="vultacore_quick_search"
+            tooldescription="Search the VultaCore developer forum for technical Q&A, code discussions, and security intelligence"
+            className="max-w-lg mx-auto flex items-center gap-2 bg-white/5 border border-white/10 rounded-2xl p-1.5 backdrop-blur-sm"
+          >
+            <Search className="w-4 h-4 text-slate-400 ml-3 shrink-0" />
+            <input
+              type="search"
+              name="q"
+              required
+              toolparamdescription="Search keyword or question topic"
+              placeholder="Search developer discussions, CVEs, or AI prompts..."
+              aria-label="Search VultaCore forum"
+              className="flex-1 bg-transparent px-2 py-2 text-sm text-white placeholder:text-slate-500 outline-none"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-blue-500 text-white text-xs font-semibold hover:brightness-110 transition-all shrink-0"
+            >
+              Search
+            </button>
+          </form>
         </div>
 
         {/* Feature Grid */}
@@ -112,7 +147,7 @@ export default function Home() {
             </Link>
           ))}
         </div>
-      </div>
+      </main>
 
       {/* Footer — about, contact & legal links + visible support email */}
       <footer className="relative z-10 border-t border-white/5 mt-16 py-10">
@@ -131,13 +166,15 @@ export default function Home() {
               </a>
             </div>
             <nav aria-label="Footer links" className="flex flex-wrap gap-6 text-sm text-slate-400">
-              <Link href="/enterprise-contact" className="hover:text-white transition-colors">About</Link>
+              <Link href="/about" className="hover:text-white transition-colors">About</Link>
               <Link href="/contact" className="hover:text-white transition-colors">Contact</Link>
               <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
               <Link href="/download" className="hover:text-white transition-colors">Download</Link>
+              <Link href="/enterprise-contact" className="hover:text-white transition-colors">Enterprise</Link>
               <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
               <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
               <Link href="/refund" className="hover:text-white transition-colors">Refund Policy</Link>
+              <a href="/llms.txt" className="hover:text-white transition-colors">llms.txt</a>
             </nav>
           </div>
         </div>

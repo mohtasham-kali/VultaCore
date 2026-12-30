@@ -1,0 +1,25 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://vultacore.techprogression.com/api",
+      "service-desc": [
+        {
+          "href": "https://vultacore.techprogression.com/.well-known/mcp/server-card.json",
+          "type": "application/json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://vultacore.techprogression.com/llms.txt",
+          "type": "text/plain"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://vultacore.techprogression.com/health",
+          "type": "application/json"
+        }
+      ]
+    }
+  ]
+}

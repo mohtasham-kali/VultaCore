@@ -449,50 +449,131 @@ const server = http.createServer((req, res) => {
         return res.end(bootLogs.join('\n'));
     }
 
-    // ─── Agent-ready static endpoints (robots, llms.txt, MCP card) ──────────
-    // These are served directly from the master proxy to guarantee availability
-    // even when the Next.js dashboard is still starting up.
+    // ─── Agent-ready static & content-negotiated endpoints ──────────────────
+    // Served directly from the master proxy so discovery files work immediately,
+    // handle GET & HEAD properly, and support Accept: text/markdown reliably.
+    const AGENT_BASE_URL = 'https://vultacore.techprogression.com';
+    const AGENT_LINK_HEADER = [
+        `<${AGENT_BASE_URL}/llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt"`,
+        `<${AGENT_BASE_URL}/llms.txt>; rel="service-doc"; type="text/plain"`,
+        `<${AGENT_BASE_URL}/?format=md>; rel="alternate"; type="text/markdown"; title="Markdown"`,
+        `<${AGENT_BASE_URL}/.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"`,
+        `<${AGENT_BASE_URL}/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"`,
+        `<${AGENT_BASE_URL}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
+    ].join(', ');
+    const AGENT_CONTENT_SIGNAL = 'search=yes, ai-train=no, ai-input=yes';
+    const isHeadMethod = req.method === 'HEAD';
 
     if (parsedUrl.pathname === '/robots.txt') {
-        const robotsTxt = [
-            'User-agent: *',
-            'Allow: /',
-            'Disallow: /api/',
-            'Disallow: /auth/callback',
-            'Disallow: /admin/',
-            '',
-            '# Content-Signal: search=yes, ai-train=no, ai-inference=yes',
-            'Sitemap: https://vultacore.techprogression.com/sitemap.xml',
-            '',
-            '# LLM / Agent discovery',
-            '# llms.txt: https://vultacore.techprogression.com/llms.txt',
-        ].join('\n');
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-        return res.end(robotsTxt);
+        const robotsPath = path.join(rootDir, 'web-dashboard', 'public', 'robots.txt');
+        const robotsTxt = fs.existsSync(robotsPath)
+            ? fs.readFileSync(robotsPath, 'utf8')
+            : [
+                'User-agent: *',
+                `Content-Signal: ${AGENT_CONTENT_SIGNAL}`,
+                'Allow: /',
+                'Allow: /api/markdown',
+                'Allow: /api/mcp',
+                'Allow: /.well-known/',
+                'Disallow: /api/',
+                'Disallow: /auth/callback',
+                'Disallow: /admin/',
+                '',
+                `Sitemap: ${AGENT_BASE_URL}/sitemap.xml`,
+            ].join('\n');
+        res.writeHead(200, {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Content-Length': Buffer.byteLength(robotsTxt),
+            'Cache-Control': 'public, max-age=3600',
+            'Content-Signal': AGENT_CONTENT_SIGNAL,
+        });
+        return res.end(isHeadMethod ? undefined : robotsTxt);
     }
 
     if (parsedUrl.pathname === '/llms.txt') {
         const llmsTxt = fs.existsSync(path.join(rootDir, 'web-dashboard', 'public', 'llms.txt'))
             ? fs.readFileSync(path.join(rootDir, 'web-dashboard', 'public', 'llms.txt'), 'utf8')
-            : '# VultaCore\nhttps://vultacore.techprogression.com';
+            : `# VultaCore\n${AGENT_BASE_URL}/`;
         res.writeHead(200, {
             'Content-Type': 'text/plain; charset=utf-8',
+            'Content-Length': Buffer.byteLength(llmsTxt),
             'Cache-Control': 'public, max-age=3600',
             'Link': '</llms.txt>; rel="self"',
+            'Content-Signal': AGENT_CONTENT_SIGNAL,
         });
-        return res.end(llmsTxt);
+        return res.end(isHeadMethod ? undefined : llmsTxt);
     }
 
-    if (parsedUrl.pathname === '/.well-known/mcp/server-card.json') {
+    if (parsedUrl.pathname === '/.well-known/mcp/server-card.json' || parsedUrl.pathname === '/.well-known/mcp.json') {
         const mcpCard = fs.existsSync(path.join(rootDir, 'web-dashboard', 'public', '.well-known', 'mcp', 'server-card.json'))
             ? fs.readFileSync(path.join(rootDir, 'web-dashboard', 'public', '.well-known', 'mcp', 'server-card.json'), 'utf8')
-            : JSON.stringify({ name: 'VultaCore', version: '1.0.0', url: 'https://vultacore.techprogression.com' });
+            : JSON.stringify({
+                name: 'com.techprogression/vultacore',
+                title: 'VultaCore',
+                version: '1.0.0',
+                url: AGENT_BASE_URL,
+                endpoint: `${AGENT_BASE_URL}/api/mcp`,
+                capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
+            });
         res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
+            'Content-Length': Buffer.byteLength(mcpCard),
             'Cache-Control': 'public, max-age=3600',
             'Access-Control-Allow-Origin': '*',
         });
-        return res.end(mcpCard);
+        return res.end(isHeadMethod ? undefined : mcpCard);
+    }
+
+    if (parsedUrl.pathname === '/.well-known/api-catalog' || parsedUrl.pathname === '/.well-known/ai-catalog.json') {
+        const relFile = parsedUrl.pathname === '/.well-known/api-catalog'
+            ? path.join(rootDir, 'web-dashboard', 'public', '.well-known', 'api-catalog')
+            : path.join(rootDir, 'web-dashboard', 'public', '.well-known', 'ai-catalog.json');
+        const body = fs.existsSync(relFile) ? fs.readFileSync(relFile, 'utf8') : '{}';
+        res.writeHead(200, {
+            'Content-Type': parsedUrl.pathname === '/.well-known/api-catalog'
+                ? 'application/linkset+json; charset=utf-8'
+                : 'application/json; charset=utf-8',
+            'Content-Length': Buffer.byteLength(body),
+            'Cache-Control': 'public, max-age=3600',
+            'Access-Control-Allow-Origin': '*',
+        });
+        return res.end(isHeadMethod ? undefined : body);
+    }
+
+    // Fallback XML sitemap if dashboard engine is still starting up
+    if (parsedUrl.pathname === '/sitemap.xml' && (!DASH_READY || !DASH_TARGET)) {
+        const urls = ['/', '/about', '/contact', '/pricing', '/subscription', '/enterprise-contact', '/download', '/forum/dev', '/forum/cyber', '/bots/general', '/bots/cyber', '/analytics', '/terms', '/privacy', '/refund'];
+        const lastmod = new Date().toISOString();
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${AGENT_BASE_URL}${u}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}\n</urlset>`;
+        res.writeHead(200, {
+            'Content-Type': 'application/xml; charset=utf-8',
+            'Content-Length': Buffer.byteLength(xml),
+            'Cache-Control': 'public, max-age=300',
+        });
+        return res.end(isHeadMethod ? undefined : xml);
+    }
+
+    // Intercept Accept: text/markdown (or ?format=md) on public pages for low-token agent access
+    const acceptHeader = String(req.headers['accept'] || '').toLowerCase();
+    const wantsMarkdown =
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        ['/', '/about', '/pricing', '/contact', '/enterprise-contact', '/download', '/terms', '/privacy', '/refund'].includes(parsedUrl.pathname) &&
+        (acceptHeader.includes('text/markdown') || parsedUrl.searchParams.get('format') === 'md');
+
+    if (wantsMarkdown) {
+        if (!DASH_READY || !DASH_TARGET) {
+            const fallbackMd = `# VultaCore\n\n> Unified developer and cybersecurity platform by TechProgression.\n\n- Canonical: ${AGENT_BASE_URL}/\n- About: ${AGENT_BASE_URL}/about\n- Contact: mailto:support@techprogression.com\n- Pricing: ${AGENT_BASE_URL}/pricing\n- Terms: ${AGENT_BASE_URL}/terms\n- LLMs: ${AGENT_BASE_URL}/llms.txt\n- Sitemap: ${AGENT_BASE_URL}/sitemap.xml\n`;
+            res.writeHead(200, {
+                'Content-Type': 'text/markdown; charset=utf-8',
+                'Content-Length': Buffer.byteLength(fallbackMd),
+                'Vary': 'Accept',
+                'Link': AGENT_LINK_HEADER,
+                'Content-Signal': AGENT_CONTENT_SIGNAL,
+            });
+            return res.end(isHeadMethod ? undefined : fallbackMd);
+        }
+        req.url = `/api/markdown?format=md&path=${encodeURIComponent(parsedUrl.pathname)}`;
+        return proxyRequest(req, res, DASH_TARGET, null, wafHead.rateHeaders);
     }
 
     // Health check endpoint (used by CI/CD deployment verification)
@@ -647,6 +728,7 @@ const server = http.createServer((req, res) => {
     // Next.js Route Handlers in web-dashboard
     const isDashboardApi =
         req.url.startsWith('/api/markdown') ||
+        req.url.startsWith('/api/mcp') ||
         req.url.startsWith('/api/auth');
 
     const dispatchProxy = (bodyBuffer = null) => {
@@ -669,20 +751,32 @@ const server = http.createServer((req, res) => {
             if (!DASH_READY || !DASH_TARGET) {
                 return sendBooting(res);
             }
-            // Inject RFC 8288 Link header on the homepage for agent discovery
-            const isHomepage = parsedUrl.pathname === '/' && !parsedUrl.search;
+            // Inject RFC 8288 Link header, Vary: Accept, and Content-Signal on the homepage for agent discovery
+            const isHomepage = parsedUrl.pathname === '/';
             if (isHomepage) {
-                const BASE = 'https://vultacore.techprogression.com';
                 const origWriteHead = res.writeHead.bind(res);
                 res.writeHead = function(statusCode, headers) {
                     const merged = Object.assign({}, headers);
-                    merged['Link'] = [
-                        `<${BASE}/llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt"`,
-                        `<${BASE}/.well-known/mcp/server-card.json>; rel="mcp-server-card"`,
-                        `<${BASE}/api/markdown>; rel="alternate"; type="text/markdown"; title="Markdown"`,
-                        `<${BASE}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
-                    ].join(', ');
-                    merged['X-Content-Signal'] = 'search=yes, ai-train=no, ai-inference=yes';
+                    const existingVary = merged['vary'] || merged['Vary'] || '';
+                    delete merged['vary'];
+                    delete merged['Vary'];
+                    delete merged['link'];
+                    delete merged['Link'];
+                    delete merged['content-signal'];
+                    delete merged['Content-Signal'];
+                    delete merged['x-content-signal'];
+                    delete merged['X-Content-Signal'];
+
+                    merged['Link'] = AGENT_LINK_HEADER;
+                    if (!existingVary) {
+                        merged['Vary'] = 'Accept';
+                    } else if (!/\baccept\b/i.test(existingVary)) {
+                        merged['Vary'] = `${existingVary}, Accept`;
+                    } else {
+                        merged['Vary'] = existingVary;
+                    }
+                    merged['Content-Signal'] = AGENT_CONTENT_SIGNAL;
+                    merged['X-Content-Signal'] = AGENT_CONTENT_SIGNAL;
                     return origWriteHead(statusCode, merged);
                 };
             }

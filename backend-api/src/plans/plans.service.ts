@@ -153,8 +153,11 @@ export class PlansService implements OnModuleInit {
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             reference varchar UNIQUE NOT NULL,
             "userId" varchar,
+            "inquiryType" varchar DEFAULT 'enterprise_custom',
+            "currentPlan" varchar,
+            "targetPlan" varchar,
             "fullName" varchar NOT NULL,
-            "companyName" varchar NOT NULL,
+            "companyName" varchar DEFAULT '',
             email varchar NOT NULL,
             phone varchar DEFAULT '',
             "requestedFeatures" text NOT NULL,
@@ -167,6 +170,11 @@ export class PlansService implements OnModuleInit {
             "createdAt" timestamp with time zone DEFAULT NOW(),
             "updatedAt" timestamp with time zone DEFAULT NOW()
           );
+          ALTER TABLE enterprise_inquiry ADD COLUMN IF NOT EXISTS "inquiryType" varchar DEFAULT 'enterprise_custom';
+          ALTER TABLE enterprise_inquiry ADD COLUMN IF NOT EXISTS "currentPlan" varchar;
+          ALTER TABLE enterprise_inquiry ADD COLUMN IF NOT EXISTS "targetPlan" varchar;
+          ALTER TABLE enterprise_inquiry ALTER COLUMN "companyName" DROP NOT NULL;
+          ALTER TABLE enterprise_inquiry ALTER COLUMN "companyName" SET DEFAULT '';
 
           -- SubscriptionAuditLog Table
           CREATE TABLE IF NOT EXISTS subscription_audit_log (

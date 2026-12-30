@@ -14,19 +14,21 @@ import {
   CreditCard,
   Activity,
   Lock,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ADMIN_EMAIL = "mohtasham.siddiqui17@gmail.com";
 
 const NAV_ITEMS = [
-  { name: "Overview",          href: "/admin",                 icon: LayoutDashboard },
-  { name: "Users",             href: "/admin/users",           icon: Users },
-  { name: "Subscriptions",     href: "/admin/subscriptions",   icon: Target },
-  { name: "Sales Pipeline",    href: "/admin/leads",           icon: Target },
-  { name: "Sales POS",         href: "/admin/pos",             icon: CreditCard },
-  { name: "Platform Settings", href: "/admin/settings",        icon: Settings },
-  { name: "System Health",     href: "/admin/system-health",   icon: Activity },
+  { name: "Overview",               href: "/admin",                 icon: LayoutDashboard },
+  { name: "Users",                  href: "/admin/users",           icon: Users },
+  { name: "Subscriptions",          href: "/admin/subscriptions",   icon: Target },
+  { name: "Subscription Inquiries", href: "/admin/inquiries",       icon: Inbox },
+  { name: "Sales Pipeline",         href: "/admin/leads",           icon: Target },
+  { name: "Sales POS",              href: "/admin/pos",             icon: CreditCard },
+  { name: "Platform Settings",      href: "/admin/settings",        icon: Settings },
+  { name: "System Health",          href: "/admin/system-health",   icon: Activity },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

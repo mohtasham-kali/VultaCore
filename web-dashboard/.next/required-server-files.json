@@ -306,6 +306,54 @@
           "destination": "/api/markdown"
         },
         {
+          "source": "/",
+          "has": [
+            {
+              "type": "header",
+              "key": "accept",
+              "value": ".*text/markdown.*"
+            }
+          ],
+          "destination": "/api/markdown"
+        },
+        {
+          "source": "/about",
+          "has": [
+            {
+              "type": "header",
+              "key": "accept",
+              "value": ".*text/markdown.*"
+            }
+          ],
+          "destination": "/api/markdown?path=/about"
+        },
+        {
+          "source": "/pricing",
+          "has": [
+            {
+              "type": "header",
+              "key": "accept",
+              "value": ".*text/markdown.*"
+            }
+          ],
+          "destination": "/api/markdown?path=/pricing"
+        },
+        {
+          "source": "/contact",
+          "has": [
+            {
+              "type": "header",
+              "key": "accept",
+              "value": ".*text/markdown.*"
+            }
+          ],
+          "destination": "/api/markdown?path=/contact"
+        },
+        {
+          "source": "/api/mcp/:path*",
+          "destination": "/api/mcp/:path*"
+        },
+        {
           "source": "/api/:path*",
           "destination": "http://localhost:3001/api/:path*"
         },

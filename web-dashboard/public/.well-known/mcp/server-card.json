@@ -1,30 +1,59 @@
 {
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
   "schema_version": "1.0",
-  "name": "VultaCore",
-  "description": "Unified developer and cybersecurity platform. Provides AI-powered assistance, community forums, real-time analytics, and security tooling for developers and security researchers.",
+  "specVersion": "2025-06-18",
+  "name": "com.techprogression/vultacore",
+  "title": "VultaCore",
+  "description": "Developer and cybersecurity platform with AI bots, forums, analytics, and tools.",
   "version": "1.0.0",
   "url": "https://vultacore.techprogression.com",
-  "endpoint": "https://vultacore.techprogression.com/api",
+  "endpoint": "https://vultacore.techprogression.com/api/mcp",
+  "serverInfo": {
+    "name": "com.techprogression/vultacore",
+    "title": "VultaCore",
+    "version": "1.0.0"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://vultacore.techprogression.com/api/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://vultacore.techprogression.com/api/mcp"
+    }
+  ],
   "organization": {
     "name": "TechProgression",
     "url": "https://techprogression.com",
     "contact": "support@techprogression.com"
   },
   "capabilities": {
-    "tools": false,
-    "resources": true,
-    "prompts": false
+    "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    },
+    "prompts": {
+      "listChanged": false
+    }
   },
-  "resources": [
+  "tools": [
     {
-      "name": "health",
-      "description": "Platform health status — reports readiness of backend, dashboard and AI engine",
-      "uri": "https://vultacore.techprogression.com/health",
-      "mimeType": "application/json"
+      "name": "vultacore_platform_info",
+      "description": "Retrieve VultaCore public platform capabilities, plans, and endpoints."
     },
     {
+      "name": "vultacore_search_topics",
+      "description": "Discover public developer and security forum routes and resources."
+    }
+  ],
+  "resources": [
+    {
       "name": "llms-txt",
-      "description": "Human and agent-readable site summary with key page links",
+      "description": "Agent-readable site overview with canonical links",
       "uri": "https://vultacore.techprogression.com/llms.txt",
       "mimeType": "text/plain"
     },
@@ -33,17 +62,23 @@
       "description": "XML sitemap listing all public pages",
       "uri": "https://vultacore.techprogression.com/sitemap.xml",
       "mimeType": "application/xml"
+    },
+    {
+      "name": "health",
+      "description": "Platform health status JSON endpoint",
+      "uri": "https://vultacore.techprogression.com/health",
+      "mimeType": "application/json"
     }
   ],
   "content_policy": {
     "search": "yes",
     "ai_train": "no",
-    "ai_inference": "yes"
+    "ai_input": "yes"
   },
   "links": {
+    "about": "https://vultacore.techprogression.com/about",
     "privacy": "https://vultacore.techprogression.com/privacy",
     "terms": "https://vultacore.techprogression.com/terms",
-    "contact": "https://vultacore.techprogression.com/enterprise-contact"
+    "contact": "https://vultacore.techprogression.com/contact"
   }
 }
-

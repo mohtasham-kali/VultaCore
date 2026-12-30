@@ -3,6 +3,7 @@ import Link from "next/link";
 export const metadata = {
   title: "Terms of Service — VultaCore",
   description: "Terms and conditions governing the use of the VultaCore developer and cybersecurity platform.",
+  alternates: { canonical: "https://vultacore.techprogression.com/terms" },
 };
 
 export default function TermsPage() {

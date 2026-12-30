@@ -4,6 +4,7 @@ export const metadata = {
   title: "Pricing Plans — VultaCore",
   description:
     "Transparent, predictable pricing for developers and security professionals. Free, Standard, Premium, and Enterprise tiers.",
+  alternates: { canonical: "https://vultacore.techprogression.com/pricing" },
 };
 
 export default function PricingPage() {

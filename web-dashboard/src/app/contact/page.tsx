@@ -4,6 +4,7 @@ import { Mail, MapPin, Globe, ShieldCheck } from "lucide-react";
 export const metadata = {
   title: "Contact Us — VultaCore",
   description: "Get in touch with the VultaCore and TechProgression team for support, enterprise sales, or security inquiries.",
+  alternates: { canonical: "https://vultacore.techprogression.com/contact" },
 };
 
 export default function ContactPage() {

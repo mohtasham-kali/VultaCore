@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Mail,
   Zap,
+  Inbox,
 } from "lucide-react";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/constants";
@@ -72,19 +73,22 @@ export default function AdminOverview() {
     if (!token) return;
     try {
       setLoading(true);
-      const [usersRes, leadsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/users`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
+      const authHeaders = { Authorization: `Bearer ${token}` };
+      const [usersRes, leadsRes, inquiriesRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/users`, { headers: authHeaders })
           .then((r) => (r.ok ? r.json() : []))
           .catch(() => []),
-        fetch(`${API_BASE_URL}/leads`)
+        fetch(`${API_BASE_URL}/leads`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : []))
+          .catch(() => []),
+        fetch(`${API_BASE_URL}/enterprise/inquiries`, { headers: authHeaders })
           .then((r) => (r.ok ? r.json() : []))
           .catch(() => []),
       ]);
 
       const userList = Array.isArray(usersRes) ? usersRes : [];
       const leadList = Array.isArray(leadsRes) ? leadsRes : [];
+      const inquiryList = Array.isArray(inquiriesRes) ? inquiriesRes : [];
 
       const paying = userList.filter(
         (u) => u.rank && u.rank !== "Free" && u.rank !== "Level 1"
@@ -96,13 +100,31 @@ export default function AdminOverview() {
 
       setStats({
         totalUsers: userList.length,
-        totalLeads: leadList.length,
+        totalLeads: leadList.length + inquiryList.length,
         totalRevenue: revenue,
         payingUsers: paying,
       });
 
       // Construct live activity stream from real user accounts and inquiries
       const activities: ActivityItem[] = [];
+
+      // Add recent subscription inquiries (Enterprise custom & Downgrades)
+      inquiryList.forEach((inq: any) => {
+        const typeLabel =
+          inq.inquiryType === "downgrade"
+            ? `Downgrade request (${inq.currentPlan || "Paid"} → ${inq.targetPlan || "Free"})`
+            : inq.inquiryType === "plan_customization"
+            ? "Custom plan inquiry"
+            : "Enterprise custom inquiry";
+        activities.push({
+          id: `inq-${inq.id}`,
+          type: "lead",
+          title: `${typeLabel} (${inq.reference})`,
+          subtitle: `${inq.fullName || inq.email} · ${inq.email}`,
+          timeAgo: formatTimeAgo(inq.createdAt),
+          timestamp: inq.createdAt ? new Date(inq.createdAt).getTime() : 0,
+        });
+      });
 
       // Add recent leads
       leadList.forEach((lead: any) => {
@@ -302,6 +324,16 @@ export default function AdminOverview() {
                 <div className="text-sm font-bold text-white">Accounts Matrix</div>
                 <div className="text-[10px] text-slate-500 mt-1 uppercase tracking-widest font-bold">
                   Manage Tiers &amp; Roles
+                </div>
+              </Link>
+              <Link
+                href="/admin/inquiries"
+                className="p-6 bg-slate-950 border border-white/5 rounded-2xl hover:border-purple-400 transition-all group"
+              >
+                <Inbox className="w-6 h-6 text-slate-500 group-hover:text-purple-400 mb-4 transition-colors" />
+                <div className="text-sm font-bold text-white">Subscription Inquiries</div>
+                <div className="text-[10px] text-slate-500 mt-1 uppercase tracking-widest font-bold">
+                  Enterprise &amp; Downgrades
                 </div>
               </Link>
               <Link

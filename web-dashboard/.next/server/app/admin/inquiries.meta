@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(app)/layout,_N_T_/(app)/admin/layout,_N_T_/(app)/admin/inquiries/layout,_N_T_/(app)/admin/inquiries/page,_N_T_/admin/inquiries"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/7d9e61a95c2c706e638b96240f2d8cbcd9548cc49b8d613c9ce30ce1667bf88a/$/admin/inquiries",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(app)/admin/inquiries/page"
+    },
+    "isFallback": false
+  }
+}

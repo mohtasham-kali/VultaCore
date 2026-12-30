@@ -84,15 +84,26 @@ export class CalculateEnterprisePriceDto {
 
 export class EnterpriseInquiryDto {
   fullName: string;
-  companyName: string;
+  companyName?: string;
   email: string;
   phone?: string;
-  requestedFeatures: string[];
+  inquiryType?: 'enterprise_custom' | 'downgrade' | 'plan_customization' | 'other';
+  currentPlan?: string;
+  targetPlan?: string;
+  requestedFeatures?: string[];
   numberOfUsers?: string;
   expectedUsage?: string;
   customRequirements?: string;
   additionalMessage?: string;
   userId?: string;
+}
+
+export class ResolveSubscriptionInquiryDto {
+  action: 'assign_plan' | 'customize_enterprise' | 'update_status';
+  targetPlan?: string;
+  status?: string;
+  adminNotes?: string;
+  enterpriseConfig?: CustomizeEnterpriseDto;
 }
 
 export class CustomizeEnterpriseDto {

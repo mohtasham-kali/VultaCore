@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "organization": {
+    "name": "TechProgression",
+    "url": "https://techprogression.com"
+  },
+  "entries": [
+    {
+      "identifier": "com.techprogression/vultacore",
+      "name": "VultaCore MCP Server",
+      "type": "application/mcp-server-card+json",
+      "url": "https://vultacore.techprogression.com/.well-known/mcp/server-card.json",
+      "endpoint": "https://vultacore.techprogression.com/api/mcp"
+    }
+  ]
+}

@@ -4,39 +4,44 @@
 
 ## About
 
-VultaCore is a SaaS platform built for developers and security researchers. It provides AI mini-bots, dev and cybersecurity forums with reputation points, analytics, enterprise features, and downloadable desktop app releases.
+VultaCore is a SaaS platform built by TechProgression for developers and security researchers. It provides AI mini-bots, developer and cybersecurity forums with reputation rewards, real-time analytics, downloadable desktop app releases, and dynamic enterprise subscription controls.
 
-- Base URL: https://vultacore.techprogression.com
-- Contact: support@techprogression.com
-- Organization: TechProgression
-- License: Commercial (see /pricing for plans)
+- Base URL: https://vultacore.techprogression.com/
+- Contact: mailto:support@techprogression.com
+- Organization: TechProgression (https://techprogression.com)
+- Repository: https://github.com/mohtasham-kali/VultaCore
+- License: Commercial (see /pricing and /terms)
 
 ## Key Pages
 
 - [Home](https://vultacore.techprogression.com/) — Platform overview and navigation hub
-- [Developer Forum](https://vultacore.techprogression.com/forum/dev) — Q&A forum with reputation and rewards
-- [Security Forum](https://vultacore.techprogression.com/forum/cyber) — Cybersecurity discussions and tool sharing
-- [AI Bots — General](https://vultacore.techprogression.com/bots/general) — General-purpose AI assistant
-- [AI Bots — Cyber](https://vultacore.techprogression.com/bots/cyber) — Cybersecurity-focused AI assistant
-- [Analytics](https://vultacore.techprogression.com/analytics) — Real-time usage insights and charts
-- [Pricing](https://vultacore.techprogression.com/pricing) — Free, Pro, and Enterprise plans
-- [Download](https://vultacore.techprogression.com/download) — Desktop app for Windows, macOS, and Linux
-- [Profile](https://vultacore.techprogression.com/profile) — User profile and leaderboard
-- [Settings](https://vultacore.techprogression.com/settings) — AI model and notification preferences
-- [Enterprise Contact](https://vultacore.techprogression.com/enterprise-contact) — Enterprise enquiries and custom plans
-- [Sign In](https://vultacore.techprogression.com/auth) — Authentication (Supabase / Google OAuth)
+- [About](https://vultacore.techprogression.com/about) — Platform architecture, mission, and organization details
+- [Contact](https://vultacore.techprogression.com/contact) — Support, billing, and security contact channels
+- [Pricing](https://vultacore.techprogression.com/pricing) — Free, Standard ($29/mo), Premium ($99/mo), and Custom Enterprise plans
+- [Subscription](https://vultacore.techprogression.com/subscription) — Manage active plan, upgrades, and custom inquiries
+- [Download](https://vultacore.techprogression.com/download) — Native desktop installers for Windows, macOS, and Linux
+- [Developer Forum](https://vultacore.techprogression.com/forum/dev) — Technical Q&A with reputation points and rewards
+- [Security Hub](https://vultacore.techprogression.com/forum/cyber) — Cybersecurity intelligence, feeds, and incident rooms
+- [AI Bots — General](https://vultacore.techprogression.com/bots/general) — Developer coding AI assistant
+- [AI Bots — Cyber](https://vultacore.techprogression.com/bots/cyber) — Security-focused AI engine (Claude / Llama / Gemini)
+- [Analytics](https://vultacore.techprogression.com/analytics) — Real-time platform metrics and activity insights
+- [Enterprise Contact](https://vultacore.techprogression.com/enterprise-contact) — Custom enterprise architecture inquiries
+- [Terms of Service](https://vultacore.techprogression.com/terms) — Platform usage terms
+- [Privacy Policy](https://vultacore.techprogression.com/privacy) — Data privacy and security practices
+- [Refund Policy](https://vultacore.techprogression.com/refund) — Billing and 14-day refund terms
 
-## API & Machine-Readable Endpoints
+## Machine-Readable Discovery & APIs
 
-- [Health Check](https://vultacore.techprogression.com/health) — JSON: `{status, ready:{backend,dashboard,ai}, uptime}`
-- [Sitemap](https://vultacore.techprogression.com/sitemap.xml) — XML sitemap of all public pages
-- [robots.txt](https://vultacore.techprogression.com/robots.txt) — Crawl policy and content-signal directives
-- [MCP Server Card](https://vultacore.techprogression.com/.well-known/mcp/server-card.json) — MCP capabilities manifest
-- [Markdown alternate](https://vultacore.techprogression.com/?format=md) — Markdown representation of the homepage
+- [Health Check](https://vultacore.techprogression.com/health) — JSON platform readiness (`{status, ready, uptime}`)
+- [Sitemap](https://vultacore.techprogression.com/sitemap.xml) — XML sitemap of public URLs
+- [robots.txt](https://vultacore.techprogression.com/robots.txt) — Crawl directives & Content-Signal declarations
+- [MCP Server Card](https://vultacore.techprogression.com/.well-known/mcp/server-card.json) — SEP-1649 / SEP-2127 MCP capabilities manifest
+- [MCP Streamable HTTP Endpoint](https://vultacore.techprogression.com/api/mcp) — Read-only MCP JSON-RPC endpoint
+- [API Catalog](https://vultacore.techprogression.com/.well-known/api-catalog) — RFC 9727 API catalog (`application/linkset+json`)
+- [Markdown Alternate](https://vultacore.techprogression.com/?format=md) — Send `Accept: text/markdown` to `/` (or `?format=md`)
 
 ## Content Policy
 
-search=yes, ai-train=no, ai-inference=yes
+Content-Signal: search=yes, ai-train=no, ai-input=yes
 
-This site may be read and summarised by AI agents. Training on its content requires explicit permission.
-
+This site permits search indexing and real-time agent grounding (`search=yes`, `ai-input=yes`). Model training (`ai-train=no`) requires explicit permission.

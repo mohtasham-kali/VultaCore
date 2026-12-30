@@ -47,21 +47,32 @@ const nextConfig: NextConfig = {
               },
             ],
           },
-          // RFC 8288 Link header on the homepage — advertises llms.txt and Markdown alternate to agents
+          // RFC 8288 Link header on the homepage — advertises llms.txt, Markdown alternate, MCP card, and sitemap to agents
           {
             source: '/',
             headers: [
+              { key: 'Vary', value: 'Accept' },
               {
                 key: 'Link',
                 value: [
                   `<${BASE}/llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt"`,
-                  `<${BASE}/.well-known/mcp/server-card.json>; rel="mcp-server-card"`,
-                  `<${BASE}/api/markdown>; rel="alternate"; type="text/markdown"; title="Markdown"`,
+                  `<${BASE}/llms.txt>; rel="service-doc"; type="text/plain"`,
+                  `<${BASE}/?format=md>; rel="alternate"; type="text/markdown"; title="Markdown"`,
+                  `<${BASE}/.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"`,
+                  `<${BASE}/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"`,
                   `<${BASE}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
                 ].join(', '),
               },
               // Content-Signal: declare how content may be used
-              { key: 'X-Content-Signal', value: 'search=yes, ai-train=no, ai-inference=yes' },
+              { key: 'Content-Signal', value: 'search=yes, ai-train=no, ai-input=yes' },
+              { key: 'X-Content-Signal', value: 'search=yes, ai-train=no, ai-input=yes' },
+            ],
+          },
+          {
+            source: '/.well-known/mcp/server-card.json',
+            headers: [
+              { key: 'Access-Control-Allow-Origin', value: '*' },
+              { key: 'Cache-Control', value: 'public, max-age=3600' },
             ],
           },
         ];
@@ -74,6 +85,30 @@ const nextConfig: NextConfig = {
             source: '/',
             has: [{ type: 'query', key: 'format', value: 'md' }],
             destination: '/api/markdown',
+          },
+          {
+            source: '/',
+            has: [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }],
+            destination: '/api/markdown',
+          },
+          {
+            source: '/about',
+            has: [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }],
+            destination: '/api/markdown?path=/about',
+          },
+          {
+            source: '/pricing',
+            has: [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }],
+            destination: '/api/markdown?path=/pricing',
+          },
+          {
+            source: '/contact',
+            has: [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }],
+            destination: '/api/markdown?path=/contact',
+          },
+          {
+            source: '/api/mcp/:path*',
+            destination: '/api/mcp/:path*',
           },
           {
             source: '/api/:path*',

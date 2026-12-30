@@ -13,10 +13,20 @@ export class EnterpriseInquiry {
   @Column({ type: 'varchar', nullable: true })
   userId: string | null;
 
+  @Index()
+  @Column({ default: 'enterprise_custom' })
+  inquiryType: string; // 'enterprise_custom' | 'downgrade' | 'plan_customization' | 'other'
+
+  @Column({ type: 'varchar', nullable: true })
+  currentPlan: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  targetPlan: string | null;
+
   @Column()
   fullName: string;
 
-  @Column()
+  @Column({ default: '' })
   companyName: string;
 
   @Column()

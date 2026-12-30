@@ -22,6 +22,7 @@ import {
   EnterpriseInquiryDto,
   CustomizeEnterpriseDto,
   CalculateEnterprisePriceDto,
+  ResolveSubscriptionInquiryDto,
 } from './dto/plans.dto';
 import { SupabaseAuthGuard } from '../common/guards/supabase-auth.guard';
 import { AdminGuard } from '../common/guards/admin.guard';
@@ -54,6 +55,12 @@ export class PlansController {
   @Post('enterprise/inquiry')
   @RateLimit(5, 300)
   submitEnterpriseInquiry(@Body() dto: EnterpriseInquiryDto) {
+    return this.enterpriseService.createInquiry(dto);
+  }
+
+  @Post('subscriptions/inquiry')
+  @RateLimit(5, 300)
+  submitSubscriptionInquiry(@Body() dto: EnterpriseInquiryDto) {
     return this.enterpriseService.createInquiry(dto);
   }
 
@@ -199,13 +206,25 @@ export class PlansController {
   }
 
   // ==========================================
-  // ADMIN ENTERPRISE INQUIRIES
+  // ADMIN SUBSCRIPTION & ENTERPRISE INQUIRIES
   // ==========================================
 
   @Get('enterprise/inquiries')
   @UseGuards(SupabaseAuthGuard, AdminGuard)
-  getEnterpriseInquiries(@Query('status') status?: string) {
-    return this.enterpriseService.findAll(status);
+  getEnterpriseInquiries(
+    @Query('status') status?: string,
+    @Query('type') type?: string,
+  ) {
+    return this.enterpriseService.findAll(status, type);
+  }
+
+  @Get('subscriptions/inquiries')
+  @UseGuards(SupabaseAuthGuard, AdminGuard)
+  getSubscriptionInquiries(
+    @Query('status') status?: string,
+    @Query('type') type?: string,
+  ) {
+    return this.enterpriseService.findAll(status, type);
   }
 
   @Get('enterprise/inquiries/user')
@@ -225,6 +244,28 @@ export class PlansController {
     @Body('notes') notes?: string,
   ) {
     return this.enterpriseService.updateStatus(id, status, notes);
+  }
+
+  @Post('enterprise/inquiries/:id/resolve')
+  @UseGuards(SupabaseAuthGuard, AdminGuard)
+  resolveEnterpriseInquiry(
+    @Param('id') id: string,
+    @Body() dto: ResolveSubscriptionInquiryDto,
+    @Req() req: any,
+  ) {
+    const adminEmail = req.user?.email || 'admin';
+    return this.enterpriseService.resolveInquiry(id, dto, adminEmail);
+  }
+
+  @Post('subscriptions/inquiries/:id/resolve')
+  @UseGuards(SupabaseAuthGuard, AdminGuard)
+  resolveSubscriptionInquiry(
+    @Param('id') id: string,
+    @Body() dto: ResolveSubscriptionInquiryDto,
+    @Req() req: any,
+  ) {
+    const adminEmail = req.user?.email || 'admin';
+    return this.enterpriseService.resolveInquiry(id, dto, adminEmail);
   }
 }
 

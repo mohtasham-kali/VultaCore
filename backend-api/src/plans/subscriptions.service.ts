@@ -131,7 +131,7 @@ export class SubscriptionsService {
     return this.subRepo.findOne({
       where: { userId },
       relations: ['plan', 'plan.planFeatures'],
-      order: { createdAt: 'DESC' },
+      order: { updatedAt: 'DESC', createdAt: 'DESC' },
     });
   }
 
@@ -144,7 +144,7 @@ export class SubscriptionsService {
 
     let sub = await this.subRepo.findOne({
       where: { userId },
-      order: { createdAt: 'DESC' },
+      order: { updatedAt: 'DESC', createdAt: 'DESC' },
     });
 
     const oldPlan = sub?.planName || 'Free';
@@ -254,7 +254,7 @@ export class SubscriptionsService {
   ): Promise<UserSubscription> {
     let sub = await this.subRepo.findOne({
       where: { userId },
-      order: { createdAt: 'DESC' },
+      order: { updatedAt: 'DESC', createdAt: 'DESC' },
     });
 
     const enterprisePlan = await this.planRepo.findOne({

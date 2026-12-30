@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/lib/constants";
 import { useAuth } from "@/context/AuthContext";
+import { SubscriptionInquiriesPanel } from "@/components/admin/SubscriptionInquiriesPanel";
 
 type AdminTab = "overview" | "plans" | "features" | "subscribers" | "enterprise";
 
@@ -142,7 +143,6 @@ export default function AdminSubscriptionsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [featureCategoryFilter, setFeatureCategoryFilter] = useState("ALL");
   const [subscriberPlanFilter, setSubscriberPlanFilter] = useState("ALL");
-  const [inquiryStatusFilter, setInquiryStatusFilter] = useState("ALL");
 
   // Plan Modal Editor
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
@@ -529,19 +529,6 @@ export default function AdminSubscriptionsPage() {
     });
   }, [features, searchQuery, featureCategoryFilter]);
 
-  // Filtered inquiries
-  const filteredInquiries = useMemo(() => {
-    return inquiries.filter((inq) => {
-      const matchesSearch =
-        inq.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        inq.companyName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        inq.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        inq.reference.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = inquiryStatusFilter === "ALL" || inq.status.toLowerCase() === inquiryStatusFilter.toLowerCase();
-      return matchesSearch && matchesStatus;
-    });
-  }, [inquiries, searchQuery, inquiryStatusFilter]);
-
   return (
     <div className="space-y-8">
       {/* Action Notification Banner */}
@@ -614,7 +601,7 @@ export default function AdminSubscriptionsPage() {
           { id: "plans", label: `Plans (${plans.length})`, icon: Layers },
           { id: "features", label: `Feature Registry (${features.length})`, icon: Sliders },
           { id: "subscribers", label: `Subscribers (${subscribers.length})`, icon: Users },
-          { id: "enterprise", label: `Enterprise Inquiries (${inquiries.length})`, icon: Shield },
+          { id: "enterprise", label: `Subscription Inquiries (${inquiries.length})`, icon: Shield },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -997,76 +984,10 @@ export default function AdminSubscriptionsPage() {
         </div>
       )}
 
-      {/* TAB 5: ENTERPRISE INQUIRIES */}
+      {/* TAB 5: SUBSCRIPTION INQUIRIES (ENTERPRISE, DOWNGRADES, CUSTOMIZATIONS) */}
       {activeTab === "enterprise" && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="overflow-hidden rounded-2xl bg-slate-900 border border-white/5 shadow-xl">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-white/5 bg-slate-950/40 text-slate-400 font-bold uppercase tracking-wider">
-                  <th className="px-5 py-3">Reference</th>
-                  <th className="px-5 py-3">Contact</th>
-                  <th className="px-5 py-3">Company</th>
-                  <th className="px-5 py-3">Seats</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {filteredInquiries.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-500 italic">
-                      No enterprise inquiries received yet.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredInquiries.map((inq) => {
-                    let reqList: string[] = [];
-                    try {
-                      reqList = JSON.parse(inq.requestedFeatures);
-                    } catch {
-                      reqList = [];
-                    }
-
-                    return (
-                      <tr key={inq.id} className="hover:bg-white/5 transition-colors">
-                        <td className="px-5 py-3 font-mono font-bold text-purple-400">{inq.reference}</td>
-                        <td className="px-5 py-3">
-                          <div className="font-bold text-white">{inq.fullName}</div>
-                          <div className="text-[10px] text-slate-500">{inq.email}</div>
-                        </td>
-                        <td className="px-5 py-3 font-semibold text-slate-300">{inq.companyName}</td>
-                        <td className="px-5 py-3 text-slate-400">{inq.numberOfUsers}</td>
-                        <td className="px-5 py-3">
-                          <span className="px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 text-[10px] font-bold uppercase">
-                            {inq.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-right">
-                          <button
-                            onClick={() => {
-                              // Find user or match email
-                              const userSub = subscribers.find(
-                                (s) => s.email.toLowerCase() === inq.email.toLowerCase(),
-                              );
-                              if (userSub) {
-                                handleOpenCustomizeEnterprise(userSub);
-                              } else {
-                                alert(`No registered account found matching ${inq.email}. User must register first.`);
-                              }
-                            }}
-                            className="px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold transition-all hover:brightness-110"
-                          >
-                            Customize Agreement
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+        <div className="animate-in fade-in duration-200">
+          <SubscriptionInquiriesPanel onInquiryUpdated={loadAllData} />
         </div>
       )}
 
@@ -1187,7 +1108,7 @@ export default function AdminSubscriptionsPage() {
                       onChange={(e) => setPlanForm({ ...planForm, isCustomPricing: e.target.checked })}
                       className="rounded bg-slate-950 border-white/20"
                     />
-                    <span>Custom Pricing (Contact Sales flow)</span>
+                    <span>Custom Pricing (Custom Inquiry flow)</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer text-slate-300">
                     <input

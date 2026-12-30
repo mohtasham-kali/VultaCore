@@ -54,6 +54,50 @@ export async function updateSession(request: NextRequest) {
     );
   }
 
+  // Markdown Content Negotiation for AI Agents (Accept: text/markdown or ?format=md)
+  const acceptHeader = (request.headers.get('accept') || '').toLowerCase();
+  const formatParam = request.nextUrl.searchParams.get('format');
+  const markdownEligiblePaths = new Set([
+    '/',
+    '/about',
+    '/pricing',
+    '/contact',
+    '/enterprise-contact',
+    '/download',
+    '/terms',
+    '/privacy',
+    '/refund',
+  ]);
+  if (
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    markdownEligiblePaths.has(pathname) &&
+    (acceptHeader.includes('text/markdown') || formatParam === 'md')
+  ) {
+    const mdUrl = request.nextUrl.clone();
+    mdUrl.pathname = '/api/markdown';
+    mdUrl.searchParams.set('format', 'md');
+    mdUrl.searchParams.set('path', pathname);
+    const mdRes = NextResponse.rewrite(mdUrl);
+    mdRes.headers.set('Vary', 'Accept');
+    mdRes.headers.set('Content-Signal', 'search=yes, ai-train=no, ai-input=yes');
+    return mdRes;
+  }
+
+  // Skip Supabase session lookup on machine-readable agent discovery routes
+  const isAgentDiscoveryRoute =
+    pathname === '/robots.txt' ||
+    pathname === '/sitemap.xml' ||
+    pathname === '/llms.txt' ||
+    pathname.startsWith('/.well-known/') ||
+    pathname.startsWith('/api/markdown') ||
+    pathname.startsWith('/api/mcp');
+
+  if (isAgentDiscoveryRoute) {
+    const discoveryRes = NextResponse.next({ request });
+    discoveryRes.headers.set('X-Content-Type-Options', 'nosniff');
+    return discoveryRes;
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   })
@@ -119,6 +163,23 @@ export async function updateSession(request: NextRequest) {
   supabaseResponse.headers.set('X-XSS-Protection', '1; mode=block');
   supabaseResponse.headers.set('X-RateLimit-Limit', String(rl.limit));
   supabaseResponse.headers.set('X-RateLimit-Remaining', String(rl.remaining));
+
+  if (pathname === '/') {
+    const BASE = 'https://vultacore.techprogression.com';
+    supabaseResponse.headers.set('Vary', 'Accept');
+    supabaseResponse.headers.set('Content-Signal', 'search=yes, ai-train=no, ai-input=yes');
+    supabaseResponse.headers.set(
+      'Link',
+      [
+        `<${BASE}/llms.txt>; rel="alternate"; type="text/plain"; title="llms.txt"`,
+        `<${BASE}/llms.txt>; rel="service-doc"; type="text/plain"`,
+        `<${BASE}/?format=md>; rel="alternate"; type="text/markdown"; title="Markdown"`,
+        `<${BASE}/.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"`,
+        `<${BASE}/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"`,
+        `<${BASE}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
+      ].join(', '),
+    );
+  }
 
   // Only emit debug headers in development environment
   if (process.env.NODE_ENV === 'development') {

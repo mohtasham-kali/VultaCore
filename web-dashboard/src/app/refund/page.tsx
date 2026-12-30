@@ -3,6 +3,7 @@ import Link from "next/link";
 export const metadata = {
   title: "Refund & Cancellation Policy — VultaCore",
   description: "VultaCore's refund and cancellation terms for developer platform subscriptions and digital services.",
+  alternates: { canonical: "https://vultacore.techprogression.com/refund" },
 };
 
 export default function RefundPage() {
