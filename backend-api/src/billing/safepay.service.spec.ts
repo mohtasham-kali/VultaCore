@@ -128,7 +128,7 @@ describe('SafepayService (Checkout & Webhooks)', () => {
     );
   });
 
-  it('detects placeholder/swapped credentials and surfaces helpful 401 diagnostics', async () => {
+  it('detects placeholder/invalid credentials, auto-normalizes swapped keys, and surfaces 401 diagnostics', async () => {
     const placeholder = makeService({
       SAFEPAY_API_KEY: 'sec_your_safepay_api_key_here',
       SAFEPAY_V1_SECRET: 'your_safepay_v1_secret_key_here',
@@ -143,19 +143,59 @@ describe('SafepayService (Checkout & Webhooks)', () => {
       placeholder.service.createCheckoutSession('Standard', 'u1', 'u1@example.com'),
     ).rejects.toThrow(InternalServerErrorException);
 
+    const invalidFmt = makeService({
+      SAFEPAY_API_KEY: TEST_API_KEY,
+      SAFEPAY_V1_SECRET: TEST_API_KEY,
+    });
+    expect(invalidFmt.service.getConfigDiagnostics()).toEqual(
+      expect.objectContaining({
+        configured: false,
+        configIssue: 'invalid_key_format',
+      }),
+    );
+    await expect(
+      invalidFmt.service.createCheckoutSession('Standard', 'u1', 'u1@example.com'),
+    ).rejects.toThrow(InternalServerErrorException);
+
+    // Swapped env vars (64-char secret in SAFEPAY_API_KEY, sec_... public key in SAFEPAY_V1_SECRET)
     const swapped = makeService({
       SAFEPAY_API_KEY: TEST_V1_SECRET,
       SAFEPAY_V1_SECRET: TEST_API_KEY,
     });
     expect(swapped.service.getConfigDiagnostics()).toEqual(
       expect.objectContaining({
-        configured: false,
-        configIssue: 'swapped_keys',
+        configured: true,
+        configIssue: null,
+        keysNormalized: true,
+        apiKeyPrefix: 'sec_test...',
       }),
     );
-    await expect(
-      swapped.service.createCheckoutSession('Standard', 'u1', 'u1@example.com'),
-    ).rejects.toThrow(InternalServerErrorException);
+    swapped.dataSource.query.mockResolvedValueOnce([
+      { name: 'Standard', monthlyPrice: '29.00', currency: 'USD' },
+    ]);
+    mockedAxios.post
+      .mockResolvedValueOnce({
+        data: { data: { tracker: { token: 'track_swapped_ok' } } },
+      } as any)
+      .mockResolvedValueOnce({
+        data: { data: 'tbt_swapped_ok' },
+      } as any);
+    const swappedRes = await swapped.service.createCheckoutSession(
+      'Standard',
+      'u_swap',
+      'swap@example.com',
+      'month',
+    );
+    expect(swappedRes.tracker).toBe('track_swapped_ok');
+    expect(mockedAxios.post).toHaveBeenCalledWith(
+      'https://sandbox.api.getsafepay.com/order/payments/v3/',
+      expect.objectContaining({ merchant_api_key: TEST_API_KEY }),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'X-SFPY-MERCHANT-SECRET': TEST_V1_SECRET,
+        }),
+      }),
+    );
 
     const valid = makeService();
     mockedAxios.post.mockRejectedValueOnce({

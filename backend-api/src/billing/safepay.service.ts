@@ -42,7 +42,6 @@ interface SafepayWebhookContext {
 export type SafepayConfigIssue =
   | 'missing_credentials'
   | 'placeholder_credentials'
-  | 'swapped_keys'
   | 'invalid_key_format'
   | null;
 
@@ -59,6 +58,7 @@ export class SafepayService {
   private readonly checkoutBaseUrl: string;
   private readonly apiKey: string;
   private readonly v1Secret: string;
+  private readonly keysNormalized: boolean = false;
   private readonly webhookSecret: string;
   private readonly appUrl: string;
   private readonly priceOverrides: Record<string, { amount: number; currency: string }> = {};
@@ -94,17 +94,39 @@ export class SafepayService {
         ? 'https://getsafepay.com/embedded/'
         : 'https://sandbox.api.getsafepay.com/embedded/';
 
-    this.apiKey = (
+    const rawApiKey = (
       this.config.get<string>('SAFEPAY_API_KEY') ||
       process.env.SAFEPAY_API_KEY ||
       ''
     ).trim();
 
-    this.v1Secret = (
+    const rawV1Secret = (
       this.config.get<string>('SAFEPAY_V1_SECRET') ||
       process.env.SAFEPAY_V1_SECRET ||
       ''
     ).trim();
+
+    // Safepay's public API key starts with "sec_" while the v1 merchant secret is
+    // a 64-char hex token. Because "sec_" looks like "secret", those two env vars
+    // are frequently swapped in deployment panels — auto-normalize safely here.
+    if (
+      rawApiKey &&
+      rawV1Secret &&
+      !this.isPlaceholderValue(rawApiKey) &&
+      !this.isPlaceholderValue(rawV1Secret) &&
+      rawV1Secret.startsWith('sec_') &&
+      !rawApiKey.startsWith('sec_')
+    ) {
+      this.apiKey = rawV1Secret;
+      this.v1Secret = rawApiKey;
+      this.keysNormalized = true;
+      this.logger.warn(
+        '⚠️ SAFEPAY_API_KEY and SAFEPAY_V1_SECRET are swapped in environment variables (sec_... is the public API key); auto-normalizing for runtime requests.',
+      );
+    } else {
+      this.apiKey = rawApiKey;
+      this.v1Secret = rawV1Secret;
+    }
 
     this.webhookSecret = (
       this.config.get<string>('SAFEPAY_WEBHOOK_SECRET') ||
@@ -157,6 +179,7 @@ export class SafepayService {
   getConfigDiagnostics(): {
     configured: boolean;
     configIssue: SafepayConfigIssue;
+    keysNormalized: boolean;
     environment: 'sandbox' | 'production';
     apiKeyPrefix: string | null;
     hasWebhookSecret: boolean;
@@ -170,11 +193,6 @@ export class SafepayService {
       this.isPlaceholderValue(this.v1Secret)
     ) {
       configIssue = 'placeholder_credentials';
-    } else if (
-      this.v1Secret.startsWith('sec_') &&
-      !this.apiKey.startsWith('sec_')
-    ) {
-      configIssue = 'swapped_keys';
     } else if (!this.apiKey.startsWith('sec_') || this.v1Secret.startsWith('sec_')) {
       configIssue = 'invalid_key_format';
     }
@@ -182,6 +200,7 @@ export class SafepayService {
     return {
       configured: configIssue === null,
       configIssue,
+      keysNormalized: this.keysNormalized,
       environment: this.environment,
       apiKeyPrefix: this.apiKey ? `${this.apiKey.slice(0, 8)}...` : null,
       hasWebhookSecret: Boolean(
@@ -288,12 +307,9 @@ export class SafepayService {
         'Safepay credentials on the server still contain template placeholder values. Configure real SAFEPAY_API_KEY and SAFEPAY_V1_SECRET on the server.',
       );
     }
-    if (
-      diagnostics.configIssue === 'swapped_keys' ||
-      diagnostics.configIssue === 'invalid_key_format'
-    ) {
+    if (diagnostics.configIssue === 'invalid_key_format') {
       throw new InternalServerErrorException(
-        'Safepay key configuration is invalid or swapped: SAFEPAY_API_KEY must be the public key (sec_...) and SAFEPAY_V1_SECRET must be the Merchant Secret Key.',
+        'Safepay key configuration is invalid: SAFEPAY_API_KEY must be the public key (sec_...) and SAFEPAY_V1_SECRET must be the Merchant Secret Key.',
       );
     }
 
