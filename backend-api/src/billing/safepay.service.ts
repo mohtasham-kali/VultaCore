@@ -5,6 +5,7 @@ import {
   Optional,
   forwardRef,
   BadRequestException,
+  ForbiddenException,
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
@@ -33,9 +34,17 @@ interface SafepayWebhookContext {
   userId: string;
   planName: string;
   billingCycle: 'month' | 'year';
+  orderId: string | null;
   trackerId: string | null;
   subscriptionId: string | null;
 }
+
+export type SafepayConfigIssue =
+  | 'missing_credentials'
+  | 'placeholder_credentials'
+  | 'swapped_keys'
+  | 'invalid_key_format'
+  | null;
 
 const DEFAULT_FALLBACK_PRICES: Record<string, { monthly: number; yearly: number; currency: string }> = {
   Standard: { monthly: 29, yearly: 348, currency: 'USD' },
@@ -58,6 +67,7 @@ export class SafepayService {
   private readonly MAX_PROCESSED_EVENTS = 5000;
   private readonly processedEventIds = new Set<string>();
   private readonly SIGNATURE_TOLERANCE_SECONDS = 300; // 5 minutes for timestamped webhooks
+  private sessionTableEnsured = false;
 
   constructor(
     private readonly config: ConfigService,
@@ -120,19 +130,69 @@ export class SafepayService {
       }
     }
 
-    if (this.apiKey) {
+    if (this.apiKey || this.v1Secret) {
+      const diag = this.getConfigDiagnostics();
       this.logger.log(
-        `Safepay initialized in [${this.environment}] mode (apiKey=${this.apiKey.slice(0, 8)}..., webhookSecret=${this.webhookSecret ? 'configured' : 'missing'})`,
+        `Safepay initialized in [${this.environment}] mode (apiKey=${diag.apiKeyPrefix || 'missing'}, configIssue=${diag.configIssue || 'none'}, webhookSecret=${this.webhookSecret ? 'configured' : 'missing'})`,
       );
     }
+  }
+
+  private isPlaceholderValue(value: string): boolean {
+    const lower = value.toLowerCase();
+    return (
+      !lower ||
+      lower.startsWith('your_') ||
+      lower.startsWith('sec_your_') ||
+      lower.includes('your_safepay_') ||
+      lower === 'changeme' ||
+      lower === 'placeholder'
+    );
   }
 
   getEnvironment(): 'sandbox' | 'production' {
     return this.environment;
   }
 
+  getConfigDiagnostics(): {
+    configured: boolean;
+    configIssue: SafepayConfigIssue;
+    environment: 'sandbox' | 'production';
+    apiKeyPrefix: string | null;
+    hasWebhookSecret: boolean;
+    webhookEndpoint: string;
+  } {
+    let configIssue: SafepayConfigIssue = null;
+    if (!this.apiKey || !this.v1Secret) {
+      configIssue = 'missing_credentials';
+    } else if (
+      this.isPlaceholderValue(this.apiKey) ||
+      this.isPlaceholderValue(this.v1Secret)
+    ) {
+      configIssue = 'placeholder_credentials';
+    } else if (
+      this.v1Secret.startsWith('sec_') &&
+      !this.apiKey.startsWith('sec_')
+    ) {
+      configIssue = 'swapped_keys';
+    } else if (!this.apiKey.startsWith('sec_') || this.v1Secret.startsWith('sec_')) {
+      configIssue = 'invalid_key_format';
+    }
+
+    return {
+      configured: configIssue === null,
+      configIssue,
+      environment: this.environment,
+      apiKeyPrefix: this.apiKey ? `${this.apiKey.slice(0, 8)}...` : null,
+      hasWebhookSecret: Boolean(
+        this.webhookSecret && !this.isPlaceholderValue(this.webhookSecret),
+      ),
+      webhookEndpoint: this.getWebhookEndpointUrl(),
+    };
+  }
+
   isConfigured(): boolean {
-    return Boolean(this.apiKey && this.v1Secret);
+    return this.getConfigDiagnostics().configIssue === null;
   }
 
   getWebhookEndpointUrl(): string {
@@ -217,17 +277,35 @@ export class SafepayService {
       };
     }
 
-    if (!this.apiKey || !this.v1Secret) {
+    const diagnostics = this.getConfigDiagnostics();
+    if (diagnostics.configIssue === 'missing_credentials') {
       throw new InternalServerErrorException(
         'Safepay API credentials (SAFEPAY_API_KEY, SAFEPAY_V1_SECRET) are not configured.',
       );
     }
+    if (diagnostics.configIssue === 'placeholder_credentials') {
+      throw new InternalServerErrorException(
+        'Safepay credentials on the server still contain template placeholder values. Configure real SAFEPAY_API_KEY and SAFEPAY_V1_SECRET on the server.',
+      );
+    }
+    if (
+      diagnostics.configIssue === 'swapped_keys' ||
+      diagnostics.configIssue === 'invalid_key_format'
+    ) {
+      throw new InternalServerErrorException(
+        'Safepay key configuration is invalid or swapped: SAFEPAY_API_KEY must be the public key (sec_...) and SAFEPAY_V1_SECRET must be the Merchant Secret Key.',
+      );
+    }
 
     const { amountMinor, currency, canonicalName } = await this.resolvePlanAmount(planName, billingCycle);
-    const orderId = `VC-${canonicalName.toUpperCase()}-${Date.now()}`;
+    const safePlanToken = canonicalName.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'PLAN';
+    const orderId = `VC-${safePlanToken}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
+    let requestStage = 'order/payments/v3';
     try {
-      // 1. Create Safepay v3 payment tracker session
+      // 1. Create Safepay v3 payment tracker session.
+      // NOTE: Safepay /order/payments/v3/ strictly accepts only { source, order_id }
+      // inside `metadata`; user/plan details are stored in safepay_checkout_session.
       const trackerRes = await axios.post(
         `${this.apiBaseUrl}/order/payments/v3/`,
         {
@@ -240,10 +318,6 @@ export class SafepayService {
           metadata: {
             source: 'hosted',
             order_id: orderId,
-            user_id: userId,
-            user_email: userEmail,
-            plan_name: canonicalName,
-            billing_cycle: billingCycle,
           },
         },
         {
@@ -270,7 +344,20 @@ export class SafepayService {
         );
       }
 
+      // Persist order/tracker -> user/plan mapping before minting passport token
+      await this.recordCheckoutSession({
+        orderId,
+        trackerToken,
+        userId,
+        userEmail,
+        planName: canonicalName,
+        billingCycle,
+        amountMinor,
+        currency,
+      });
+
       // 2. Mint short-lived time-based client passport token (tbt)
+      requestStage = 'client/passport/v1/token';
       const passportRes = await axios.post(
         `${this.apiBaseUrl}/client/passport/v1/token`,
         {},
@@ -308,7 +395,7 @@ export class SafepayService {
 
       const checkoutUrl = `${this.checkoutBaseUrl}?${checkoutParams.toString()}`;
       this.logger.log(
-        `🛒 Safepay checkout created for user=${userId} plan=${canonicalName} tracker=${trackerToken} (${amountMinor} ${currency})`,
+        `🛒 Safepay checkout created for user=${userId} plan=${canonicalName} tracker=${trackerToken} order=${orderId} (${amountMinor} ${currency})`,
       );
 
       return {
@@ -321,8 +408,28 @@ export class SafepayService {
       if (err instanceof BadRequestException || err instanceof InternalServerErrorException) {
         throw err;
       }
-      const apiDetail = err?.response?.data?.status?.errors?.[0] || err?.response?.data?.message || err?.message || String(err);
-      this.logger.error(`Safepay checkout creation failed: ${apiDetail}`);
+      const status = err?.response?.status;
+      const errorsList: string[] = Array.isArray(err?.response?.data?.status?.errors)
+        ? err.response.data.status.errors.map((e: any) => String(e))
+        : [];
+      const apiDetail =
+        errorsList[0] ||
+        err?.response?.data?.message ||
+        err?.message ||
+        String(err);
+
+      if (status === 401 || apiDetail.toLowerCase() === 'unauthorized') {
+        this.logger.error(
+          `Safepay 401 unauthorized at stage=${requestStage} env=${this.environment} url=${this.apiBaseUrl} apiKey=${diagnostics.apiKeyPrefix || 'none'} errors=${JSON.stringify(errorsList)}`,
+        );
+        throw new BadRequestException(
+          `Safepay checkout failed: unauthorized in ${this.environment} mode (${this.apiBaseUrl}). Verify SAFEPAY_ENV matches your keys ('sandbox' vs 'production') and that SAFEPAY_V1_SECRET on the server is your active Merchant Secret Key.`,
+        );
+      }
+
+      this.logger.error(
+        `Safepay checkout creation failed at stage=${requestStage}: ${errorsList.join(' | ') || apiDetail}`,
+      );
       throw new BadRequestException(`Safepay checkout failed: ${apiDetail}`);
     }
   }
@@ -475,7 +582,10 @@ export class SafepayService {
         break;
 
       case 'payment.failed': {
-        const ctx = this.extractWebhookContext(data);
+        const ctx = await this.resolveWebhookContext(data);
+        if (ctx.trackerId || ctx.orderId) {
+          await this.updateCheckoutSessionStatus(ctx.trackerId, ctx.orderId, 'failed');
+        }
         this.logger.warn(
           `⚠️ Safepay payment.failed tracker=${ctx.trackerId || 'n/a'} user=${ctx.userId || 'unknown'}`,
         );
@@ -498,16 +608,127 @@ export class SafepayService {
     return { received: true, eventType };
   }
 
+  private async ensureCheckoutSessionTable(): Promise<void> {
+    if (!this.dataSource || this.sessionTableEnsured) return;
+    try {
+      const dbType = this.dataSource.options?.type;
+      if (dbType === 'postgres') {
+        await this.dataSource.query(`
+          CREATE TABLE IF NOT EXISTS safepay_checkout_session (
+            id varchar PRIMARY KEY,
+            "orderId" varchar UNIQUE NOT NULL,
+            "trackerToken" varchar,
+            "userId" varchar NOT NULL,
+            "userEmail" varchar DEFAULT '',
+            "planName" varchar NOT NULL,
+            "billingCycle" varchar DEFAULT 'month',
+            "amountMinor" integer NOT NULL,
+            currency varchar DEFAULT 'USD',
+            environment varchar DEFAULT 'sandbox',
+            status varchar DEFAULT 'pending',
+            "createdAt" timestamp with time zone DEFAULT NOW(),
+            "updatedAt" timestamp with time zone DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_safepay_session_tracker ON safepay_checkout_session("trackerToken");
+        `);
+      } else if (dbType === 'sqlite') {
+        await this.dataSource.query(`
+          CREATE TABLE IF NOT EXISTS safepay_checkout_session (
+            id varchar PRIMARY KEY,
+            orderId varchar UNIQUE NOT NULL,
+            trackerToken varchar,
+            userId varchar NOT NULL,
+            userEmail varchar DEFAULT '',
+            planName varchar NOT NULL,
+            billingCycle varchar DEFAULT 'month',
+            amountMinor integer NOT NULL,
+            currency varchar DEFAULT 'USD',
+            environment varchar DEFAULT 'sandbox',
+            status varchar DEFAULT 'pending',
+            createdAt datetime DEFAULT CURRENT_TIMESTAMP,
+            updatedAt datetime DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+      }
+      this.sessionTableEnsured = true;
+    } catch (err: any) {
+      this.logger.warn(
+        `Could not ensure safepay_checkout_session table: ${err?.message || err}`,
+      );
+    }
+  }
+
+  private async recordCheckoutSession(session: {
+    orderId: string;
+    trackerToken: string;
+    userId: string;
+    userEmail: string;
+    planName: string;
+    billingCycle: 'month' | 'year';
+    amountMinor: number;
+    currency: string;
+  }): Promise<void> {
+    if (!this.dataSource) return;
+    await this.ensureCheckoutSessionTable();
+    try {
+      await this.dataSource.query(
+        `INSERT INTO safepay_checkout_session
+          (id, "orderId", "trackerToken", "userId", "userEmail", "planName", "billingCycle", "amountMinor", currency, environment, status, "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        [
+          crypto.randomUUID(),
+          session.orderId,
+          session.trackerToken,
+          session.userId,
+          session.userEmail || '',
+          session.planName,
+          session.billingCycle,
+          session.amountMinor,
+          session.currency,
+          this.environment,
+        ],
+      );
+    } catch (err: any) {
+      this.logger.warn(
+        `Failed saving safepay_checkout_session order=${session.orderId}: ${err?.message || err}`,
+      );
+    }
+  }
+
+  private async updateCheckoutSessionStatus(
+    trackerId: string | null,
+    orderId: string | null,
+    status: string,
+  ): Promise<void> {
+    if (!this.dataSource || (!trackerId && !orderId)) return;
+    try {
+      await this.dataSource.query(
+        `UPDATE safepay_checkout_session
+         SET status = $1, "updatedAt" = CURRENT_TIMESTAMP
+         WHERE ("trackerToken" IS NOT NULL AND "trackerToken" = $2)
+            OR ("orderId" IS NOT NULL AND "orderId" = $3)`,
+        [status, trackerId || '', orderId || ''],
+      );
+    } catch (err: any) {
+      this.logger.warn(
+        `Failed updating safepay_checkout_session status=${status}: ${err?.message || err}`,
+      );
+    }
+  }
+
   /**
    * Normalizes metadata and reference IDs across Safepay v1/v2 and v3 webhook envelopes.
    */
   private extractWebhookContext(data: any): SafepayWebhookContext {
     const metadata =
+      data?.metadata?.data ||
       data?.metadata ||
       data?.custom_data ||
+      data?.subject?.payment?.metadata?.data ||
       data?.subject?.payment?.metadata ||
       data?.subject?.subscription?.metadata ||
       data?.notification?.metadata ||
+      data?.tracker?.metadata?.data ||
       data?.tracker?.metadata ||
       {};
 
@@ -518,6 +739,20 @@ export class SafepayService {
       data?.notification?.tracker ||
       (typeof data?.tracker === 'string' ? data.tracker : '') ||
       (typeof data?.token === 'string' ? data.token : '');
+
+    const rawOrderMeta = metadata?.order_id ?? metadata?.orderId;
+    const orderMetaValue =
+      rawOrderMeta && typeof rawOrderMeta === 'object'
+        ? rawOrderMeta.value
+        : rawOrderMeta;
+
+    const rawOrderId =
+      orderMetaValue ||
+      data?.reference ||
+      data?.order_id ||
+      data?.subject?.payment?.reference ||
+      data?.tracker?.reference ||
+      '';
 
     const rawSubId =
       data?.subscription_id ||
@@ -530,8 +765,222 @@ export class SafepayService {
       userId: String(metadata?.user_id || metadata?.userId || '').trim(),
       planName: String(metadata?.plan_name || metadata?.planName || '').trim(),
       billingCycle: metadata?.billing_cycle === 'year' ? 'year' : 'month',
+      orderId: rawOrderId ? String(rawOrderId).trim() : null,
       trackerId: rawTracker ? String(rawTracker).trim() : null,
       subscriptionId: rawSubId ? String(rawSubId).trim() : null,
+    };
+  }
+
+  private async resolveWebhookContext(data: any): Promise<SafepayWebhookContext> {
+    const ctx = this.extractWebhookContext(data);
+    if ((ctx.userId && ctx.planName) || !this.dataSource || (!ctx.trackerId && !ctx.orderId)) {
+      return ctx;
+    }
+
+    try {
+      const rows = await this.dataSource.query(
+        `SELECT "userId", "planName", "billingCycle", "trackerToken", "orderId"
+         FROM safepay_checkout_session
+         WHERE ("trackerToken" IS NOT NULL AND "trackerToken" = $1)
+            OR ("orderId" IS NOT NULL AND "orderId" = $2)
+         LIMIT 1`,
+        [ctx.trackerId || '', ctx.orderId || ''],
+      );
+      if (rows?.[0]) {
+        return {
+          ...ctx,
+          userId: ctx.userId || String(rows[0].userId || '').trim(),
+          planName: ctx.planName || String(rows[0].planName || '').trim(),
+          billingCycle:
+            rows[0].billingCycle === 'year' ? 'year' : ctx.billingCycle,
+          orderId: ctx.orderId || (rows[0].orderId ? String(rows[0].orderId) : null),
+          trackerId:
+            ctx.trackerId || (rows[0].trackerToken ? String(rows[0].trackerToken) : null),
+        };
+      }
+    } catch (err: any) {
+      this.logger.warn(
+        `Failed looking up safepay_checkout_session (tracker=${ctx.trackerId}, order=${ctx.orderId}): ${err?.message || err}`,
+      );
+    }
+
+    return ctx;
+  }
+
+  /**
+   * Authoritatively verifies a Safepay tracker server-to-server via Safepay's Reporter API
+   * (GET /reporter/api/v1/payments/{tracker}) and activates the bound checkout session
+   * when state === 'TRACKER_ENDED'. Works alongside or independently of webhooks.
+   */
+  async verifyTrackerAndActivate(
+    trackerToken: string,
+    requestedUserId?: string,
+  ): Promise<{
+    verified: boolean;
+    activated: boolean;
+    state: string;
+    tracker: string;
+    planName?: string;
+    billingCycle?: string;
+    alreadyCompleted?: boolean;
+  }> {
+    const tracker = String(trackerToken || '').trim();
+    if (!tracker || !tracker.startsWith('track_')) {
+      throw new BadRequestException('A valid Safepay tracker token (track_...) is required.');
+    }
+
+    const diagnostics = this.getConfigDiagnostics();
+    if (diagnostics.configIssue !== null) {
+      throw new InternalServerErrorException(
+        `Safepay credentials invalid or missing (${diagnostics.configIssue}).`,
+      );
+    }
+
+    let trackerData: any;
+    try {
+      const res = await axios.get(
+        `${this.apiBaseUrl}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
+        {
+          headers: {
+            'X-SFPY-MERCHANT-SECRET': this.v1Secret,
+          },
+          timeout: 15000,
+        },
+      );
+      trackerData = res.data?.data;
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const errorsList: string[] = Array.isArray(err?.response?.data?.status?.errors)
+        ? err.response.data.status.errors.map((e: any) => String(e))
+        : [];
+      const apiDetail =
+        errorsList[0] || err?.response?.data?.message || err?.message || String(err);
+      if (status === 401 || apiDetail.toLowerCase() === 'unauthorized') {
+        throw new BadRequestException(
+          `Safepay verification failed: unauthorized in ${this.environment} mode.`,
+        );
+      }
+      throw new BadRequestException(`Safepay verification failed: ${apiDetail}`);
+    }
+
+    if (!trackerData || typeof trackerData !== 'object') {
+      throw new BadRequestException('Safepay returned an empty tracker payload.');
+    }
+
+    if (trackerData.client?.api_key && trackerData.client.api_key !== this.apiKey) {
+      throw new UnauthorizedException('Safepay tracker belongs to a different merchant key.');
+    }
+    if (trackerData.environment && trackerData.environment !== this.environment) {
+      throw new UnauthorizedException(
+        `Safepay tracker environment (${trackerData.environment}) does not match configured environment (${this.environment}).`,
+      );
+    }
+
+    const state = String(trackerData.state || '').trim();
+    const rawOrderMeta = trackerData.metadata?.order_id;
+    const orderId =
+      rawOrderMeta && typeof rawOrderMeta === 'object'
+        ? String(rawOrderMeta.value || '').trim()
+        : String(rawOrderMeta || '').trim();
+
+    if (state !== 'TRACKER_ENDED') {
+      if (state === 'TRACKER_CANCELLED' || state === 'TRACKER_EXPIRED') {
+        await this.updateCheckoutSessionStatus(tracker, orderId || null, 'canceled');
+      }
+      return {
+        verified: false,
+        activated: false,
+        state: state || 'UNKNOWN',
+        tracker,
+      };
+    }
+
+    if (!this.dataSource) {
+      throw new InternalServerErrorException(
+        'Database connection unavailable to resolve checkout session.',
+      );
+    }
+
+    const rows = await this.dataSource.query(
+      `SELECT "userId", "planName", "billingCycle", "amountMinor", currency, "trackerToken", "orderId", status
+       FROM safepay_checkout_session
+       WHERE ("trackerToken" IS NOT NULL AND "trackerToken" = $1)
+          OR ($2 <> '' AND "orderId" = $2)
+       LIMIT 1`,
+      [tracker, orderId],
+    );
+
+    const sessionRow = rows?.[0];
+    if (!sessionRow) {
+      throw new BadRequestException(
+        'No local checkout session matches this Safepay tracker.',
+      );
+    }
+
+    const sessionUserId = String(sessionRow.userId || '').trim();
+    const planName = String(sessionRow.planName || '').trim();
+    const billingCycle: 'month' | 'year' =
+      sessionRow.billingCycle === 'year' ? 'year' : 'month';
+
+    if (requestedUserId && sessionUserId !== String(requestedUserId).trim()) {
+      throw new ForbiddenException('This payment tracker belongs to a different user.');
+    }
+
+    const quoteAmount = Number(trackerData.purchase_totals?.quote_amount?.amount ?? 0);
+    const quoteCurrency = String(
+      trackerData.purchase_totals?.quote_amount?.currency || '',
+    ).toUpperCase();
+    const expectedAmount = Number(sessionRow.amountMinor ?? 0);
+    const expectedCurrency = String(sessionRow.currency || '').toUpperCase();
+
+    if (expectedAmount > 0 && quoteAmount > 0 && quoteAmount < expectedAmount) {
+      throw new BadRequestException(
+        `Paid amount (${quoteAmount}) is less than expected amount (${expectedAmount}).`,
+      );
+    }
+    if (expectedCurrency && quoteCurrency && quoteCurrency !== expectedCurrency) {
+      throw new BadRequestException(
+        `Paid currency (${quoteCurrency}) does not match expected currency (${expectedCurrency}).`,
+      );
+    }
+
+    if (sessionRow.status === 'completed') {
+      return {
+        verified: true,
+        activated: true,
+        state,
+        tracker,
+        planName,
+        billingCycle,
+        alreadyCompleted: true,
+      };
+    }
+
+    const ctx: SafepayWebhookContext = {
+      userId: sessionUserId,
+      planName,
+      billingCycle,
+      orderId: sessionRow.orderId ? String(sessionRow.orderId) : orderId || null,
+      trackerId: tracker,
+      subscriptionId: null,
+    };
+
+    await this.usersService.updatePlan(sessionUserId, planName, false);
+    await this.syncSafepayActivationMetadata(sessionUserId, ctx);
+    await this.updateCheckoutSessionStatus(tracker, ctx.orderId, 'completed');
+
+    this.logger.log(
+      `✅ Safepay payment verified via Reporter API: user=${sessionUserId} plan=${planName} tracker=${tracker}`,
+    );
+    this.eventsGateway.emitSubscriptionUpdated(sessionUserId, planName, 'active');
+
+    return {
+      verified: true,
+      activated: true,
+      state,
+      tracker,
+      planName,
+      billingCycle,
     };
   }
 
@@ -539,7 +988,7 @@ export class SafepayService {
     if (!this.dataSource) return;
     try {
       await this.dataSource.query(
-        `UPDATE user_subscription SET "status" = $1, "updatedAt" = NOW() WHERE "userId" = $2`,
+        `UPDATE user_subscription SET "status" = $1, "updatedAt" = CURRENT_TIMESTAMP WHERE "userId" = $2`,
         [status, userId],
       );
     } catch (err: any) {
@@ -555,18 +1004,19 @@ export class SafepayService {
   ): Promise<void> {
     if (!this.dataSource) return;
     const periodDays = ctx.billingCycle === 'year' ? 365 : 30;
+    const periodEnd = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000).toISOString();
     try {
       await this.dataSource.query(
         `UPDATE user_subscription
          SET "status" = 'active',
              "billingInterval" = $1,
-             "currentPeriodStart" = NOW(),
-             "currentPeriodEnd" = NOW() + make_interval(days => $2),
+             "currentPeriodStart" = CURRENT_TIMESTAMP,
+             "currentPeriodEnd" = $2,
              "safepayTrackerId" = COALESCE($3, "safepayTrackerId"),
              "safepaySubscriptionId" = COALESCE($4, "safepaySubscriptionId"),
-             "updatedAt" = NOW()
+             "updatedAt" = CURRENT_TIMESTAMP
          WHERE "userId" = $5`,
-        [ctx.billingCycle, periodDays, ctx.trackerId, ctx.subscriptionId, userId],
+        [ctx.billingCycle, periodEnd, ctx.trackerId, ctx.subscriptionId, userId],
       );
     } catch (err: any) {
       this.logger.warn(
@@ -576,24 +1026,25 @@ export class SafepayService {
   }
 
   private async handleActivation(eventType: string, data: any): Promise<void> {
-    const ctx = this.extractWebhookContext(data);
+    const ctx = await this.resolveWebhookContext(data);
 
     if (!ctx.userId || !ctx.planName) {
       this.logger.warn(
-        `[Safepay ${eventType}] Missing user_id or plan_name in metadata — skipping`,
+        `[Safepay ${eventType}] Missing user_id or plan_name in metadata/session (tracker=${ctx.trackerId || 'n/a'}, order=${ctx.orderId || 'n/a'}) — skipping`,
       );
       return;
     }
 
     await this.usersService.updatePlan(ctx.userId, ctx.planName, false);
     await this.syncSafepayActivationMetadata(ctx.userId, ctx);
+    await this.updateCheckoutSessionStatus(ctx.trackerId, ctx.orderId, 'completed');
 
     this.logger.log(`✅ Safepay plan activated: user=${ctx.userId} plan=${ctx.planName}`);
     this.eventsGateway.emitSubscriptionUpdated(ctx.userId, ctx.planName, 'active');
   }
 
   private async handlePastDue(data: any): Promise<void> {
-    const ctx = this.extractWebhookContext(data);
+    const ctx = await this.resolveWebhookContext(data);
     if (!ctx.userId) {
       this.logger.warn('[Safepay subscription.payment.failed] Missing user_id — skipping');
       return;
@@ -607,7 +1058,7 @@ export class SafepayService {
   }
 
   private async handlePaused(data: any): Promise<void> {
-    const ctx = this.extractWebhookContext(data);
+    const ctx = await this.resolveWebhookContext(data);
     if (!ctx.userId) {
       this.logger.warn('[Safepay subscription.paused] Missing user_id — skipping');
       return;
@@ -620,7 +1071,7 @@ export class SafepayService {
   }
 
   private async handleCancellation(eventType: string, data: any): Promise<void> {
-    const ctx = this.extractWebhookContext(data);
+    const ctx = await this.resolveWebhookContext(data);
     if (!ctx.userId) {
       this.logger.warn(`[Safepay ${eventType}] Missing user_id — skipping`);
       return;

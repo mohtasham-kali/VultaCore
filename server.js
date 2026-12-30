@@ -21,16 +21,19 @@ function loadEnvFile(envPath) {
     try {
         const content = fs.readFileSync(envPath, 'utf8');
         content.split('\n').forEach(line => {
-            const trimmed = line.trim();
+            let trimmed = line.trim();
             if (!trimmed || trimmed.startsWith('#')) return;
+            if (trimmed.startsWith('export ')) {
+                trimmed = trimmed.slice(7).trim();
+            }
             const eqIdx = trimmed.indexOf('=');
             if (eqIdx === -1) return;
             const key = trimmed.slice(0, eqIdx).trim();
             let val = trimmed.slice(eqIdx + 1).trim();
             if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-                val = val.slice(1, -1);
+                val = val.slice(1, -1).trim();
             }
-            if (!(key in process.env)) {
+            if (!(key in process.env) || process.env[key] === '') {
                 process.env[key] = val;
             }
         });
@@ -39,11 +42,12 @@ function loadEnvFile(envPath) {
         if (typeof log === 'function') log(`Failed loading ${envPath}: ${e.message}`);
     }
 }
+// Load persistent Hostinger config first so shared server env takes precedence over fallback repo files
+loadEnvFile('/home/u879979656/domains/vultacore.techprogression.com/hbuilds/config/.env');
 loadEnvFile(path.join(rootDir, '.env'));
 loadEnvFile(path.join(rootDir, 'backend-api', '.env'));
 loadEnvFile(path.join(rootDir, 'web-dashboard', '.env'));
 loadEnvFile(path.join(rootDir, 'web-dashboard', '.env.local'));
-loadEnvFile('/home/u879979656/domains/vultacore.techprogression.com/hbuilds/config/.env');
 
 const masterPort = process.env.PORT || 3000;
 
@@ -1213,8 +1217,9 @@ async function bootEngines() {
                 'package.json',
                 'src/main.ts',
                 'src/app.module.ts',
-                'src/billing/billing.service.ts',
-                'src/billing/billing.controller.ts'
+                'src/billing/safepay.service.ts',
+                'src/billing/billing.controller.ts',
+                'src/plans/plans.service.ts'
             ];
             for (const f of checkFiles) {
                 const p = path.join(rootDir, 'backend-api', f);
@@ -1227,6 +1232,7 @@ async function bootEngines() {
     if (shouldBuildBackend) {
         try {
             log('🔨 Building backend-api dist bundle (source updated)...');
+            try { fs.unlinkSync(path.join(rootDir, 'backend-api', 'tsconfig.build.tsbuildinfo')); } catch (_) { }
             execSync('npx nest build || npm run build', { cwd: path.join(rootDir, 'backend-api'), stdio: 'inherit' });
         } catch (e) {
             log(`❌ Failed to build backend-api: ${e.message}`);

@@ -20,6 +20,11 @@ interface CheckoutDto {
   billingCycle?: 'month' | 'year';
 }
 
+interface VerifyTrackerDto {
+  tracker: string;
+  userId?: string;
+}
+
 @Controller('billing')
 export class BillingController {
   private readonly logger = new Logger(BillingController.name);
@@ -27,18 +32,27 @@ export class BillingController {
   constructor(private readonly safepayService: SafepayService) {}
 
   /**
-   * Returns Safepay billing metadata (no secrets exposed).
+   * Billing root status endpoint.
+   * GET /api/billing
+   */
+  @Get()
+  getBillingRoot() {
+    return {
+      ok: true,
+      provider: 'safepay',
+      safepay: this.safepayService.getConfigDiagnostics(),
+    };
+  }
+
+  /**
+   * Returns Safepay billing metadata & safe configuration diagnostics (no secrets exposed).
    * GET /api/billing/provider
    */
   @Get('provider')
   getProviderInfo() {
     return {
       provider: 'safepay',
-      safepay: {
-        configured: this.safepayService.isConfigured(),
-        environment: this.safepayService.getEnvironment(),
-        webhookEndpoint: this.safepayService.getWebhookEndpointUrl(),
-      },
+      safepay: this.safepayService.getConfigDiagnostics(),
     };
   }
 
@@ -93,6 +107,36 @@ export class BillingController {
       userEmail,
       billingCycle,
     );
+  }
+
+  /**
+   * Verifies a Safepay checkout tracker server-to-server via Safepay's Reporter API
+   * and activates the user's plan if state === 'TRACKER_ENDED'.
+   * POST /api/billing/safepay/verify
+   */
+  @Post('safepay/verify')
+  @RateLimit(20, 60)
+  async verifySafepayPayment(@Body() body: VerifyTrackerDto) {
+    if (!body?.tracker) {
+      throw new BadRequestException('tracker is required.');
+    }
+    return this.safepayService.verifyTrackerAndActivate(body.tracker, body.userId);
+  }
+
+  /**
+   * Read-only status endpoint so GET /api/billing/safepay/webhook confirms endpoint reachability.
+   */
+  @Get('safepay/webhook')
+  getWebhookInfo() {
+    const diagnostics = this.safepayService.getConfigDiagnostics();
+    return {
+      ok: true,
+      endpoint: 'safepay_webhook',
+      method: 'POST',
+      configured: diagnostics.configured,
+      hasWebhookSecret: diagnostics.hasWebhookSecret,
+      environment: diagnostics.environment,
+    };
   }
 
   /**

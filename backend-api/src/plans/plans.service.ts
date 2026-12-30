@@ -114,7 +114,28 @@ export class PlansService implements OnModuleInit {
             "createdAt" timestamp with time zone DEFAULT NOW(),
             "updatedAt" timestamp with time zone DEFAULT NOW()
           );
+          ALTER TABLE user_subscription ADD COLUMN IF NOT EXISTS "safepaySubscriptionId" varchar;
+          ALTER TABLE user_subscription ADD COLUMN IF NOT EXISTS "safepayTrackerId" varchar;
           CREATE INDEX IF NOT EXISTS idx_user_sub_userid ON user_subscription("userId");
+
+          -- Safepay Checkout Session Tracking Table
+          CREATE TABLE IF NOT EXISTS safepay_checkout_session (
+            id varchar PRIMARY KEY,
+            "orderId" varchar UNIQUE NOT NULL,
+            "trackerToken" varchar,
+            "userId" varchar NOT NULL,
+            "userEmail" varchar DEFAULT '',
+            "planName" varchar NOT NULL,
+            "billingCycle" varchar DEFAULT 'month',
+            "amountMinor" integer NOT NULL,
+            currency varchar DEFAULT 'USD',
+            environment varchar DEFAULT 'sandbox',
+            status varchar DEFAULT 'pending',
+            "createdAt" timestamp with time zone DEFAULT NOW(),
+            "updatedAt" timestamp with time zone DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_safepay_session_tracker ON safepay_checkout_session("trackerToken");
+          CREATE INDEX IF NOT EXISTS idx_safepay_session_user ON safepay_checkout_session("userId");
 
           -- FeatureUsage Table
           CREATE TABLE IF NOT EXISTS feature_usage (

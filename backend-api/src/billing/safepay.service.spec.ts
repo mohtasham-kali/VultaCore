@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import axios from 'axios';
 import {
   BadRequestException,
+  ForbiddenException,
   InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -100,16 +101,214 @@ describe('SafepayService (Checkout & Webhooks)', () => {
         merchant_api_key: TEST_API_KEY,
         amount: 2900,
         currency: 'USD',
-        metadata: expect.objectContaining({
-          user_id: 'user_1',
-          plan_name: 'Standard',
-        }),
+        metadata: {
+          source: 'hosted',
+          order_id: expect.stringMatching(/^VC-STANDARD-/),
+        },
       }),
       expect.objectContaining({
         headers: expect.objectContaining({
           'X-SFPY-MERCHANT-SECRET': TEST_V1_SECRET,
         }),
       }),
+    );
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO safepay_checkout_session'),
+      expect.arrayContaining([
+        expect.stringMatching(/^VC-STANDARD-/),
+        'track_test_123',
+        'user_1',
+        'user@example.com',
+        'Standard',
+        'month',
+        2900,
+        'USD',
+        'sandbox',
+      ]),
+    );
+  });
+
+  it('detects placeholder/swapped credentials and surfaces helpful 401 diagnostics', async () => {
+    const placeholder = makeService({
+      SAFEPAY_API_KEY: 'sec_your_safepay_api_key_here',
+      SAFEPAY_V1_SECRET: 'your_safepay_v1_secret_key_here',
+    });
+    expect(placeholder.service.getConfigDiagnostics()).toEqual(
+      expect.objectContaining({
+        configured: false,
+        configIssue: 'placeholder_credentials',
+      }),
+    );
+    await expect(
+      placeholder.service.createCheckoutSession('Standard', 'u1', 'u1@example.com'),
+    ).rejects.toThrow(InternalServerErrorException);
+
+    const swapped = makeService({
+      SAFEPAY_API_KEY: TEST_V1_SECRET,
+      SAFEPAY_V1_SECRET: TEST_API_KEY,
+    });
+    expect(swapped.service.getConfigDiagnostics()).toEqual(
+      expect.objectContaining({
+        configured: false,
+        configIssue: 'swapped_keys',
+      }),
+    );
+    await expect(
+      swapped.service.createCheckoutSession('Standard', 'u1', 'u1@example.com'),
+    ).rejects.toThrow(InternalServerErrorException);
+
+    const valid = makeService();
+    mockedAxios.post.mockRejectedValueOnce({
+      response: {
+        status: 401,
+        data: { status: { errors: ['unauthorized', 'strategies/secret: could not fetch client'] } },
+      },
+    });
+    await expect(
+      valid.service.createCheckoutSession('Standard', 'u1', 'u1@example.com'),
+    ).rejects.toThrow(/Verify SAFEPAY_ENV matches your keys/i);
+  });
+
+  it('resolves user & plan from safepay_checkout_session when webhook carries only order_id/tracker', async () => {
+    const { service, usersService, eventsGateway, dataSource } = makeService();
+    dataSource.query.mockResolvedValueOnce([
+      {
+        userId: 'user_db_lookup',
+        planName: 'Premium',
+        billingCycle: 'year',
+        trackerToken: 'track_db_555',
+        orderId: 'VC-PREMIUM-999',
+      },
+    ]);
+
+    const raw = JSON.stringify({
+      event: 'payment.succeeded',
+      data: {
+        tracker: {
+          token: 'track_db_555',
+          metadata: {
+            data: {
+              source: 'hosted',
+              order_id: 'VC-PREMIUM-999',
+            },
+          },
+        },
+      },
+    });
+
+    const res = await service.handleWebhook(Buffer.from(raw), {
+      signature: signSha512(raw),
+      eventId: 'evt_db_resolve_1',
+    });
+
+    expect(res).toEqual({ received: true, eventType: 'payment.succeeded' });
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('FROM safepay_checkout_session'),
+      ['track_db_555', 'VC-PREMIUM-999'],
+    );
+    expect(usersService.updatePlan).toHaveBeenCalledWith('user_db_lookup', 'Premium', false);
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE safepay_checkout_session'),
+      ['completed', 'track_db_555', 'VC-PREMIUM-999'],
+    );
+    expect(eventsGateway.emitSubscriptionUpdated).toHaveBeenCalledWith(
+      'user_db_lookup',
+      'Premium',
+      'active',
+    );
+  });
+
+  it('verifies payment tracker via Reporter API (TRACKER_ENDED vs TRACKER_STARTED vs owner check)', async () => {
+    const { service, usersService, eventsGateway, dataSource } = makeService();
+
+    // 1. Unsettled tracker -> does not activate
+    mockedAxios.get.mockResolvedValueOnce({
+      data: {
+        data: {
+          token: 'track_pending_1',
+          environment: 'sandbox',
+          state: 'TRACKER_STARTED',
+          client: { api_key: TEST_API_KEY },
+        },
+      },
+    } as any);
+    const pendingRes = await service.verifyTrackerAndActivate('track_pending_1', 'user_1');
+    expect(pendingRes).toEqual({
+      verified: false,
+      activated: false,
+      state: 'TRACKER_STARTED',
+      tracker: 'track_pending_1',
+    });
+    expect(usersService.updatePlan).not.toHaveBeenCalled();
+
+    // 2. Settled tracker belonging to a different user -> ForbiddenException
+    mockedAxios.get.mockResolvedValueOnce({
+      data: {
+        data: {
+          token: 'track_settled_2',
+          environment: 'sandbox',
+          state: 'TRACKER_ENDED',
+          client: { api_key: TEST_API_KEY },
+          metadata: { order_id: { key: 'order_id', value: 'VC-STANDARD-2' } },
+          purchase_totals: { quote_amount: { amount: 2900, currency: 'USD' } },
+        },
+      },
+    } as any);
+    dataSource.query.mockResolvedValueOnce([
+      {
+        userId: 'victim_user',
+        planName: 'Standard',
+        billingCycle: 'month',
+        amountMinor: 2900,
+        currency: 'USD',
+        trackerToken: 'track_settled_2',
+        orderId: 'VC-STANDARD-2',
+        status: 'pending',
+      },
+    ]);
+    await expect(
+      service.verifyTrackerAndActivate('track_settled_2', 'attacker_user'),
+    ).rejects.toThrow(ForbiddenException);
+
+    // 3. Valid settled tracker -> activates plan cleanly
+    mockedAxios.get.mockResolvedValueOnce({
+      data: {
+        data: {
+          token: 'track_settled_2',
+          environment: 'sandbox',
+          state: 'TRACKER_ENDED',
+          client: { api_key: TEST_API_KEY },
+          metadata: { order_id: { key: 'order_id', value: 'VC-STANDARD-2' } },
+          purchase_totals: { quote_amount: { amount: 2900, currency: 'USD' } },
+        },
+      },
+    } as any);
+    dataSource.query.mockResolvedValueOnce([
+      {
+        userId: 'victim_user',
+        planName: 'Standard',
+        billingCycle: 'month',
+        amountMinor: 2900,
+        currency: 'USD',
+        trackerToken: 'track_settled_2',
+        orderId: 'VC-STANDARD-2',
+        status: 'pending',
+      },
+    ]);
+    const okRes = await service.verifyTrackerAndActivate('track_settled_2', 'victim_user');
+    expect(okRes).toEqual({
+      verified: true,
+      activated: true,
+      state: 'TRACKER_ENDED',
+      tracker: 'track_settled_2',
+      planName: 'Standard',
+      billingCycle: 'month',
+    });
+    expect(usersService.updatePlan).toHaveBeenCalledWith('victim_user', 'Standard', false);
+    expect(eventsGateway.emitSubscriptionUpdated).toHaveBeenCalledWith(
+      'victim_user',
+      'Standard',
+      'active',
     );
   });
 
@@ -205,7 +404,7 @@ describe('SafepayService (Checkout & Webhooks)', () => {
     expect(usersService.updatePlan).toHaveBeenCalledWith('user_v3', 'Standard', false);
     expect(dataSource.query).toHaveBeenCalledWith(
       expect.stringContaining('"safepayTrackerId"'),
-      ['year', 365, 'track_v3_789', null, 'user_v3'],
+      ['year', expect.any(String), 'track_v3_789', null, 'user_v3'],
     );
     expect(eventsGateway.emitSubscriptionUpdated).toHaveBeenCalledWith(
       'user_v3',

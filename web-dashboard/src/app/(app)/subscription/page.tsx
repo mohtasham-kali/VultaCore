@@ -134,20 +134,72 @@ function SubscriptionPageClient() {
   const [billingCycle, setBillingCycle] = useState<"month" | "year">("month");
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
-  const [justUpgraded, setJustUpgraded] = useState(false);
+  const [justUpgraded, setJustUpgraded] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState(false);
 
-  // Detect return from Safepay checkout
+  // Detect return from Safepay checkout and verify tracker server-to-server
   useEffect(() => {
-    if (searchParams.get("upgraded") === "true") {
-      setJustUpgraded(true);
-      setTimeout(() => setJustUpgraded(false), 5000);
-    } else if (searchParams.get("canceled") === "true") {
+    const upgraded = searchParams.get("upgraded");
+    const canceled = searchParams.get("canceled");
+    const trackerParam = searchParams.get("tracker");
+
+    if (canceled === "true") {
       setCheckoutError("Checkout was canceled. You have not been charged.");
       setTimeout(() => setCheckoutError(null), 5000);
+      return;
     }
-  }, [searchParams]);
+
+    if (upgraded !== "true") return;
+
+    if (trackerParam && user?.id) {
+      let active = true;
+      fetch(`${API_BASE_URL}/billing/safepay/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tracker: trackerParam, userId: user.id }),
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.message || data?.error || "Verification pending");
+          }
+          return data;
+        })
+        .then((data) => {
+          if (!active) return;
+          if (data?.verified && data?.planName) {
+            setCurrentPlan(data.planName);
+            setJustUpgraded(
+              `🎉 Payment verified! Your ${data.planName} plan is now active.`,
+            );
+            window.history.replaceState({}, "", "/subscription");
+          } else {
+            setJustUpgraded(
+              `⏳ Payment status is ${data?.state || "processing"}. Your plan will activate as soon as Safepay confirms completion.`,
+            );
+          }
+          setTimeout(() => setJustUpgraded(null), 7000);
+        })
+        .catch((err) => {
+          if (!active) return;
+          console.warn("Safepay redirect verification notice:", err?.message || err);
+          setJustUpgraded(
+            "⏳ Payment received — waiting for final Safepay confirmation.",
+          );
+          setTimeout(() => setJustUpgraded(null), 6000);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    setJustUpgraded(
+      "🎉 Payment received! Your plan is being verified and will update shortly.",
+    );
+    const timer = setTimeout(() => setJustUpgraded(null), 5000);
+    return () => clearTimeout(timer);
+  }, [searchParams, user?.id]);
 
   // Fetch published plans dynamically from database
   useEffect(() => {
@@ -335,7 +387,7 @@ function SubscriptionPageClient() {
         {justUpgraded && (
           <div className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-center animate-in fade-in duration-500">
             <p className="text-emerald-400 font-semibold text-sm">
-              🎉 Payment successful! Your plan is being activated. It will update automatically in a few seconds.
+              {justUpgraded}
             </p>
           </div>
         )}
